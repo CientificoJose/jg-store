@@ -35,6 +35,14 @@ export async function POST(request: NextRequest) {
       wholesaleMargin: wholesaleMarginNum
     });
 
+    const { logActivity } = await import('@/lib/activity-logger');
+    await logActivity({
+      section: 'products_prices',
+      action: 'margins_updated',
+      title: `Márgenes actualizados (${scope}${category ? `: ${category}` : ''}): Detal ${retailMarginNum}% / Mayor ${wholesaleMarginNum}%`,
+      details: { scope, category, retailMarginNum, wholesaleMarginNum }
+    });
+
     return Response.json(result);
   } catch (error: any) {
     console.error('Error en /api/products/margins:', error);

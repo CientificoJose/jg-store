@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/chart';
 import { Badge } from '@/components/ui/badge';
 import { Icons } from '@/components/icons';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ordersQueryOptions } from '@/features/orders/api/queries';
 import { BarGraphSkeleton } from './bar-graph-skeleton';
@@ -42,6 +42,8 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 export function BarGraph() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const { data: ordersData, isLoading } = useQuery(ordersQueryOptions({ limit: 100 }));
   const orders = ordersData?.orders || [];
 
@@ -90,7 +92,7 @@ export function BarGraph() {
     };
   }, [orders]);
 
-  if (isLoading) {
+  if (!mounted || isLoading) {
     return <BarGraphSkeleton />;
   }
 

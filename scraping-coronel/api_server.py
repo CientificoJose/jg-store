@@ -509,16 +509,24 @@ CRON_FILE = os.path.join(BASE_DIR, "cron_config.json")
 
 class CronConfigRequest(BaseModel):
     enabled: bool
+    schedule_mode: str = "weekly"
+    weekly_day: int = 5
+    weekly_hour: int = 3
+    weekly_minute: int = 0
     interval_minutes: int = 360
-    margen_minorista: int = 40
-    margen_mayorista: int = 18
+    margen_minorista: int = 100
+    margen_mayorista: int = 40
 
 class CronManager:
     def __init__(self):
         self.enabled = False
+        self.schedule_mode = "weekly"
+        self.weekly_day = 5  # 0=Lun .. 5=Sábado, 6=Dom
+        self.weekly_hour = 3
+        self.weekly_minute = 0
         self.interval_minutes = 360
-        self.margen_minorista = 40
-        self.margen_mayorista = 18
+        self.margen_minorista = 100
+        self.margen_mayorista = 40
         self.last_run = None
         self.next_run = None
         self.last_status = None
@@ -531,9 +539,13 @@ class CronManager:
                 with open(CRON_FILE, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     self.enabled = data.get("enabled", False)
+                    self.schedule_mode = data.get("schedule_mode", "weekly")
+                    self.weekly_day = data.get("weekly_day", 5)
+                    self.weekly_hour = data.get("weekly_hour", 3)
+                    self.weekly_minute = data.get("weekly_minute", 0)
                     self.interval_minutes = data.get("interval_minutes", 360)
-                    self.margen_minorista = data.get("margen_minorista", 40)
-                    self.margen_mayorista = data.get("margen_mayorista", 18)
+                    self.margen_minorista = data.get("margen_minorista", 100)
+                    self.margen_mayorista = data.get("margen_mayorista", 40)
                     self.last_run = data.get("last_run")
                     self.next_run = data.get("next_run")
                     self.last_status = data.get("last_status")
@@ -546,6 +558,10 @@ class CronManager:
             with open(CRON_FILE, "w", encoding="utf-8") as f:
                 json.dump({
                     "enabled": self.enabled,
+                    "schedule_mode": self.schedule_mode,
+                    "weekly_day": self.weekly_day,
+                    "weekly_hour": self.weekly_hour,
+                    "weekly_minute": self.weekly_minute,
                     "interval_minutes": self.interval_minutes,
                     "margen_minorista": self.margen_minorista,
                     "margen_mayorista": self.margen_mayorista,
@@ -558,13 +574,27 @@ class CronManager:
             pass
 
     def compute_next_run(self):
-        from datetime import datetime, timedelta
-        self.next_run = (datetime.utcnow() + timedelta(minutes=self.interval_minutes)).isoformat() + "Z"
+        from datetime import datetime, timedelta, timezone
+        if self.schedule_mode == "weekly":
+            tz_art = timezone(timedelta(hours=-3))
+            now_art = datetime.now(tz_art)
+            days_ahead = (self.weekly_day - now_art.weekday()) % 7
+            target_art = now_art.replace(
+                hour=self.weekly_hour,
+                minute=self.weekly_minute,
+                second=0,
+                microsecond=0
+            ) + timedelta(days=days_ahead)
+            if target_art <= now_art:
+                target_art += timedelta(days=7)
+            self.next_run = target_art.astimezone(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
+        else:
+            self.next_run = (datetime.utcnow() + timedelta(minutes=self.interval_minutes)).isoformat() + "Z"
         self.save()
 
 cron_manager = CronManager()
 
-def trigger_stock_job(background_tasks: BackgroundTasks, ganancia: int = 40, margen_mayor: int = 18):
+def trigger_stock_job(background_tasks: BackgroundTasks, ganancia: int = 100, margen_mayor: int = 40):
     req = StartScraperRequest(
         mode="stock",
         ganancia=ganancia,
@@ -658,6 +688,10 @@ def get_cron_status():
 
     return {
         "enabled": cron_manager.enabled,
+        "schedule_mode": cron_manager.schedule_mode,
+        "weekly_day": cron_manager.weekly_day,
+        "weekly_hour": cron_manager.weekly_hour,
+        "weekly_minute": cron_manager.weekly_minute,
         "interval_minutes": cron_manager.interval_minutes,
         "margen_minorista": cron_manager.margen_minorista,
         "margen_mayorista": cron_manager.margen_mayorista,
@@ -673,6 +707,10 @@ def get_cron_status():
 @app.post("/api/cron")
 def update_cron_config(req: CronConfigRequest):
     cron_manager.enabled = req.enabled
+    cron_manager.schedule_mode = req.schedule_mode
+    cron_manager.weekly_day = req.weekly_day
+    cron_manager.weekly_hour = req.weekly_hour
+    cron_manager.weekly_minute = req.weekly_minute
     cron_manager.interval_minutes = max(5, req.interval_minutes)
     cron_manager.margen_minorista = req.margen_minorista
     cron_manager.margen_mayorista = req.margen_mayorista
@@ -681,7 +719,12 @@ def update_cron_config(req: CronConfigRequest):
     else:
         cron_manager.next_run = None
     cron_manager.save()
-    state.add_log(f"⏰ [CRON CONFIG] Estado: {'ACTIVADO' if req.enabled else 'DESACTIVADO'} (Intervalo: cada {cron_manager.interval_minutes} min)")
+    mode_desc = (
+        f"Semanal (Día {cron_manager.weekly_day} a las {cron_manager.weekly_hour:02d}:{cron_manager.weekly_minute:02d} ART)"
+        if cron_manager.schedule_mode == "weekly"
+        else f"Cada {cron_manager.interval_minutes} min"
+    )
+    state.add_log(f"⏰ [CRON CONFIG] Estado: {'ACTIVADO' if req.enabled else 'DESACTIVADO'} ({mode_desc} | Márgenes: {cron_manager.margen_minorista}% / {cron_manager.margen_mayorista}%)")
     return get_cron_status()
 
 @app.post("/api/cron/run")

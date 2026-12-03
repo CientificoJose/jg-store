@@ -91,6 +91,14 @@ export const navGroups: NavGroup[] = [
         shortcut: ['s', 'c'],
         isActive: false,
         items: []
+      },
+      {
+        title: 'Historial y Control',
+        url: '/dashboard/historial',
+        icon: 'notification',
+        shortcut: ['h', 'c'],
+        isActive: false,
+        items: []
       }
     ]
   },

@@ -10,12 +10,14 @@ import {
 } from '@/components/ui/chart';
 import { Badge } from '@/components/ui/badge';
 import { Icons } from '@/components/icons';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ordersQueryOptions } from '@/features/orders/api/queries';
 import { PieGraphSkeleton } from './pie-graph-skeleton';
 
 export function PieGraph() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const { data: ordersData, isLoading } = useQuery(ordersQueryOptions({ limit: 100 }));
   const orders = ordersData?.orders || [];
 
@@ -114,7 +116,7 @@ export function PieGraph() {
     };
   }, [orders]);
 
-  if (isLoading) {
+  if (!mounted || isLoading) {
     return <PieGraphSkeleton />;
   }
 

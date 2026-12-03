@@ -3,6 +3,7 @@ import { exec } from 'child_process';
 import path from 'path';
 import { promisify } from 'util';
 import { uploadImageToSupabaseStorage, ensureProductsBucketExists } from '@/lib/supabase-storage';
+import { logActivity } from '@/lib/activity-logger';
 
 const execAsync = promisify(exec);
 
@@ -51,8 +52,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const {
       category = 'all',
-      default_retail_margin = 40,
-      default_wholesale_margin = 18,
+      default_retail_margin = 100,
+      default_wholesale_margin = 40,
       price_strategy = 'only_new',
       limit
     } = body;
@@ -193,6 +194,9 @@ export async function POST(request: NextRequest) {
     let insertedProducts = 0;
     let updatedProducts = 0;
     let preservedPricesCount = 0;
+    const refilledSkus: string[] = [];
+    const outOfStockSkus: string[] = [];
+    const newSkus: string[] = [];
     let lastError = '';
 
     await ensureProductsBucketExists();
@@ -579,6 +583,10 @@ export async function POST(request: NextRequest) {
           });
           if (patchRes.ok) {
             updatedProducts++;
+            const prevStock = Number(existing.stock ?? 0);
+            const nextStock = Math.min(10, Math.max(0, Number(p.stock ?? 10)));
+            if (prevStock <= 0 && nextStock > 0) refilledSkus.push(sku);
+            if (prevStock > 0 && nextStock === 0) outOfStockSkus.push(sku);
           } else {
             const errJson = await patchRes.json().catch(() => null);
             const errDetail =
@@ -606,6 +614,7 @@ export async function POST(request: NextRequest) {
           if (postRes.ok) {
             prodBySku.set(sku, { id: newId, sku });
             insertedProducts++;
+            newSkus.push(sku);
           } else {
             const errJson = await postRes.json().catch(() => null);
             const errDetail =
@@ -689,11 +698,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    await logActivity({
+      section: 'scraping_stock',
+      action: price_strategy === 'stock_only' ? 'refill_sync' : 'catalog_sync',
+      title: `Sincronización (${price_strategy}): ${insertedProducts} nuevos, ${refilledSkus.length} repuestos, ${outOfStockSkus.length} agotados`,
+      actor: body.triggered_by || 'Scraper Coronel',
+      details: {
+        category,
+        price_strategy,
+        default_retail_margin,
+        default_wholesale_margin,
+        inserted_products: insertedProducts,
+        updated_products: updatedProducts,
+        refilled_count: refilledSkus.length,
+        out_of_stock_count: outOfStockSkus.length,
+        refilled_skus_sample: refilledSkus.slice(0, 25),
+        out_of_stock_skus_sample: outOfStockSkus.slice(0, 25),
+        new_skus_sample: newSkus.slice(0, 25)
+      }
+    });
+
     return Response.json({
       success: true,
       migrated_products: insertedProducts + updatedProducts,
       inserted_products: insertedProducts,
       updated_products: updatedProducts,
+      refilled_count: refilledSkus.length,
+      out_of_stock_count: outOfStockSkus.length,
       preserved_prices: preservedPricesCount,
       price_strategy,
       created_categories: createdCategories.length,

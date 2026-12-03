@@ -14,6 +14,9 @@ import { HeroBanner } from './hero-banner';
 import { CategoryShowcase } from './category-showcase';
 import { HorizontalProductRow } from './horizontal-product-row';
 import { ProductGrid } from './product-grid';
+import { ProductCard } from './product-card';
+import { WeeklyFeaturedSpotlight } from './weekly-featured-spotlight';
+import { pickWeeklyHomeShowcase } from '@/lib/weekly-selection';
 import { CartDrawer } from './cart-drawer';
 import { OrderSuccessModal } from './order-success-modal';
 import { ProductQuickView } from './product-quick-view';
@@ -34,6 +37,7 @@ export function StoreFront() {
   const [sortOption, setSortOption] = useState<ProductSortOption>('popular');
   const [onlyInStock, setOnlyInStock] = useState<boolean>(false);
   const [quickViewProduct, setQuickViewProduct] = useState<StoreProduct | null>(null);
+  const [bottomVisibleCount, setBottomVisibleCount] = useState<number>(5);
 
   const { favoriteIds, showOnlyFavorites, setShowOnlyFavorites } = useFavoritesStore();
 
@@ -166,6 +170,20 @@ export function StoreFront() {
     (selectedCategory && selectedCategory !== 'all') ||
     (selectedSubcategory && selectedSubcategory !== 'all');
   const isFilteredView = isSearching || isCategorySelected;
+  const isCuratedHome = !isFilteredView && !showOnlyFavorites;
+
+  const weeklyShowcase = useMemo(() => {
+    if (!isCuratedHome) {
+      return {
+        topProducts: [],
+        featuredProduct: null,
+        bottomProducts: [],
+        hasMoreBottom: false,
+        remainingCount: 0
+      };
+    }
+    return pickWeeklyHomeShowcase(products, bottomVisibleCount);
+  }, [products, isCuratedHome, bottomVisibleCount]);
 
   const handleResetHome = () => {
     setSelectedCategory('all');
@@ -282,22 +300,90 @@ export function StoreFront() {
             </p>
           </div>
         ) : (
-          <ProductGrid
-            products={displayedProducts}
-            categoryTitle={categoryTitle}
-            categorySlug={selectedCategory}
-            onSelectCategory={handleSelectCategory}
-            sortOption={sortOption}
-            onSortChange={setSortOption}
-            onlyInStock={onlyInStock}
-            onToggleInStock={() => setOnlyInStock((v) => !v)}
-            onResetFilters={handleResetFilters}
-            onQuickView={setQuickViewProduct}
-            searchQuery={searchQuery}
-            onClearSearch={() => setSearchQuery('')}
-            recommendedProducts={recommendedProducts}
-            searchMetadata={searchMetadata}
-          />
+          <>
+            <ProductGrid
+              products={isCuratedHome ? weeklyShowcase.topProducts : displayedProducts}
+              categoryTitle={categoryTitle}
+              categorySlug={selectedCategory}
+              onSelectCategory={handleSelectCategory}
+              sortOption={sortOption}
+              onSortChange={setSortOption}
+              onlyInStock={onlyInStock}
+              onToggleInStock={() => setOnlyInStock((v) => !v)}
+              onResetFilters={handleResetFilters}
+              onQuickView={setQuickViewProduct}
+              searchQuery={searchQuery}
+              onClearSearch={() => setSearchQuery('')}
+              recommendedProducts={recommendedProducts}
+              searchMetadata={searchMetadata}
+              isCuratedHome={isCuratedHome}
+            />
+
+            {/* Bloque Central: Producto Destacado Semanal al Azar */}
+            {isCuratedHome && weeklyShowcase.featuredProduct && (
+              <WeeklyFeaturedSpotlight product={weeklyShowcase.featuredProduct} />
+            )}
+
+            {/* Bloque Inferior: Esto te puede interesar / Lo destacado de la semana (5 productos) */}
+            {isCuratedHome && weeklyShowcase.bottomProducts.length > 0 && (
+              <section
+                aria-label="Esto te puede interesar"
+                className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10 font-gotham"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-5 border-b border-border/80">
+                  <div>
+                    <h2 className="text-2xl sm:text-3xl font-bebas tracking-wide text-foreground flex items-center gap-2.5 flex-wrap">
+                      <span>Esto te puede interesar</span>
+                      <span className="text-xs font-gotham font-semibold px-2.5 py-0.5 rounded-full bg-[#D4A017]/15 text-[#D4A017] border border-[#D4A017]/30">
+                        Lo destacado de la semana
+                      </span>
+                    </h2>
+                    <p className="text-xs text-[#6C757D] mt-0.5">
+                      Selección variada de categorías actualizada automáticamente cada semana.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+                  {weeklyShowcase.bottomProducts.map((product) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      onQuickView={setQuickViewProduct}
+                    />
+                  ))}
+                </div>
+
+                {/* Botón Ver más / Mostrar menos */}
+                {(weeklyShowcase.hasMoreBottom || bottomVisibleCount > 5) && (
+                  <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                    {weeklyShowcase.hasMoreBottom && (
+                      <button
+                        type="button"
+                        onClick={() => setBottomVisibleCount((prev) => prev + 10)}
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#E63946] hover:bg-[#d62839] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-[#E63946]/25 hover:shadow-xl transition-all cursor-pointer active:scale-95"
+                      >
+                        <span>Ver más productos</span>
+                        <span className="text-[11px] font-normal text-white/85">
+                          (+{Math.min(10, weeklyShowcase.remainingCount)})
+                        </span>
+                      </button>
+                    )}
+
+                    {bottomVisibleCount > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setBottomVisibleCount(5)}
+                        className="inline-flex items-center gap-1.5 px-5 py-3 rounded-xl border border-border bg-card hover:bg-muted text-foreground font-semibold text-xs sm:text-sm transition-all cursor-pointer"
+                      >
+                        <span>Mostrar menos</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+          </>
         )}
       </main>
 

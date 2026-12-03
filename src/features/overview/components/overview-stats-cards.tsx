@@ -14,9 +14,11 @@ import {
 } from '@/components/ui/card';
 import { Icons } from '@/components/icons';
 import { OverviewStatsSkeleton } from './overview-stats-skeleton';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 
 export function OverviewStatsCards() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const { data: productsData, isLoading: loadingProducts } = useQuery(productsQueryOptions({ limit: 100 }));
   const { data: ordersData, isLoading: loadingOrders } = useQuery(ordersQueryOptions({ limit: 100 }));
   const { data: statsData, isLoading: loadingStats } = useQuery<{ success: boolean; total_products: number; total_stock: number }>({
@@ -49,7 +51,7 @@ export function OverviewStatsCards() {
     };
   }, [orders]);
 
-  if (isLoading) {
+  if (!mounted || isLoading) {
     return <OverviewStatsSkeleton />;
   }
 

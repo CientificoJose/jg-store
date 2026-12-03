@@ -32,6 +32,14 @@ export async function POST(request: NextRequest) {
       filters
     });
 
+    const { logActivity } = await import('@/lib/activity-logger');
+    await logActivity({
+      section: 'products_prices',
+      action: 'stock_updated_manual',
+      title: `Stock actualizado manualmente a ${safeStock} unid. en ${result.count} producto(s)`,
+      details: { stock: safeStock, updated_count: result.count, selectAll: Boolean(selectAll), ids: targetIds?.slice(0, 20) }
+    });
+
     return NextResponse.json({
       success: true,
       updated_count: result.count,

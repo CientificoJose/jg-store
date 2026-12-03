@@ -240,6 +240,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const { logActivity } = await import('@/lib/activity-logger');
+    await logActivity({
+      section: 'images_banners',
+      action: 'banner_saved',
+      title: `Banner guardado: "${slideToSave.title}"`,
+      details: {
+        id: slideToSave.id,
+        title: slideToSave.title,
+        isActive: slideToSave.isActive,
+        image: slideToSave.image
+      }
+    });
+
     return NextResponse.json({
       success: true,
       banner: slideToSave,
@@ -279,6 +292,14 @@ export async function DELETE(request: NextRequest) {
         { status: 500 }
       );
     }
+
+    const { logActivity } = await import('@/lib/activity-logger');
+    await logActivity({
+      section: 'images_banners',
+      action: 'banner_deleted',
+      title: `Banner eliminado (ID: ${id})`,
+      details: { id }
+    });
 
     return NextResponse.json({ success: true, id, message: 'Banner eliminado exitosamente' });
   } catch (error: any) {

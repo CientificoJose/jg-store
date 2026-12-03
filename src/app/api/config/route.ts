@@ -129,6 +129,18 @@ export async function POST(request: NextRequest) {
     }
 
     const data = await res.json();
+    const { logActivity } = await import('@/lib/activity-logger');
+    const changedSections = [
+      general ? 'General' : null,
+      landing ? 'Landing' : null,
+      theme ? 'Tema' : null
+    ].filter(Boolean);
+    await logActivity({
+      section: 'store_config',
+      action: 'config_updated',
+      title: `Configuración actualizada (${changedSections.join(', ') || 'Tienda'})`,
+      details: { sections: changedSections, general, landing, theme }
+    });
     return NextResponse.json({ success: true, config: data[0] || payload });
   } catch (err: any) {
     console.error('Error en POST /api/config:', err);

@@ -1,0 +1,53 @@
+export type ActivitySection =
+  | 'scraping_stock'
+  | 'products_prices'
+  | 'images_banners'
+  | 'store_config';
+
+export interface ActivityLogInput {
+  section: ActivitySection;
+  action: string;
+  title: string;
+  actor?: string;
+  details?: Record<string, any>;
+}
+
+const rawSupabaseUrl =
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.SUPABASE_PUBLIC_URL ||
+  (process.env.SUPABASE_HOST
+    ? `https://${process.env.SUPABASE_HOST}`
+    : 'https://jg-store-bd.press-cloud.com');
+
+const SUPABASE_URL = rawSupabaseUrl.replace(/^http:\/\//i, 'https://');
+
+const SUPABASE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SERVICE_ROLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE3ODkwNTU2NzQsImV4cCI6MTg5MzQ1NjAwMCwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlzcyI6InN1cGFiYXNlIn0.P5JT7GeyL83BMSwCLkSCqIY9TIo2VGxv86tlYwXXZ2A';
+
+/**
+ * Registra un evento de auditoría en public.activity_logs sin interrumpir la operación principal si falla.
+ */
+export async function logActivity(entry: ActivityLogInput): Promise<void> {
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/activity_logs`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        section: entry.section,
+        action: entry.action,
+        title: entry.title,
+        actor: entry.actor || 'Panel Admin',
+        details: entry.details || {}
+      })
+    });
+  } catch (err) {
+    console.warn('[ActivityLogger] No se pudo guardar registro:', err);
+  }
+}

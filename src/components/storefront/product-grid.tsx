@@ -24,6 +24,7 @@ interface ProductGridProps {
   onClearSearch?: () => void;
   recommendedProducts?: StoreProduct[];
   searchMetadata?: SearchMatchMetadata;
+  isCuratedHome?: boolean;
 }
 
 export function ProductGrid({
@@ -40,7 +41,8 @@ export function ProductGrid({
   searchQuery,
   onClearSearch,
   recommendedProducts = [],
-  searchMetadata
+  searchMetadata,
+  isCuratedHome = false
 }: ProductGridProps) {
   const isSearchMode = Boolean(searchQuery?.trim());
   const isCategoryMode = Boolean(categorySlug) && categorySlug !== 'all';
@@ -609,7 +611,13 @@ export function ProductGrid({
               </button>
             </div>
           ) : (
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+            <div
+              className={`mt-6 grid gap-4 sm:gap-5 ${
+                isCuratedHome
+                  ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
+                  : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 sm:gap-6'
+              }`}
+            >
               {products.map((product) => (
                 <ProductCard
                   key={product.id}

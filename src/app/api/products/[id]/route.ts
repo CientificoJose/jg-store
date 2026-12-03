@@ -10,6 +10,7 @@ import {
   deleteProduct
 } from '@/features/products/api/service';
 import { NextRequest, NextResponse } from 'next/server';
+import { logActivity } from '@/lib/activity-logger';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,18 @@ export async function PUT(request: NextRequest, { params }: Params) {
   try {
     const body = await request.json();
     const data = await updateProduct(id, body);
+    await logActivity({
+      section: 'products_prices',
+      action: 'product_edited',
+      title: `Producto editado: ${body.name || id}`,
+      details: {
+        product_id: id,
+        updated_fields: Object.keys(body || {}),
+        retail_price: body.retail_price,
+        wholesale_price: body.wholesale_price,
+        stock: body.stock
+      }
+    });
     return NextResponse.json(data);
   } catch (err: any) {
     return NextResponse.json(
@@ -46,6 +59,12 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   const { id } = await params;
   try {
     const data = await deleteProduct(id);
+    await logActivity({
+      section: 'products_prices',
+      action: 'product_deleted',
+      title: `Producto eliminado (ID: ${id})`,
+      details: { product_id: id }
+    });
     return NextResponse.json(data);
   } catch (err: any) {
     return NextResponse.json(

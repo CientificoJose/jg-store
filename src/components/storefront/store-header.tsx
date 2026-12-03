@@ -297,22 +297,17 @@ export function StoreHeader({
                                       onSelectCategory(hoveredCategory.slug, sub.slug);
                                       setIsCategoryMenuOpen(false);
                                     }}
-                                    className={`text-left p-2.5 rounded-xl border text-xs transition-all flex items-start gap-2 cursor-pointer group ${
+                                    className={`text-left p-2.5 rounded-xl border text-xs transition-all flex items-center gap-2 cursor-pointer group ${
                                       isSubSelected
                                         ? 'border-[#E63946] bg-[#E63946]/10 text-[#E63946] font-bold shadow-xs'
                                         : 'border-border/60 bg-card hover:border-[#E63946]/50 hover:bg-muted/50 text-foreground'
                                     }`}
                                   >
-                                    <div className="w-1.5 h-1.5 rounded-full bg-[#E63946] mt-1.5 shrink-0 opacity-60 group-hover:opacity-100 group-hover:scale-125 transition-all" />
+                                    <div className="w-1.5 h-1.5 rounded-full bg-[#E63946] shrink-0 opacity-60 group-hover:opacity-100 group-hover:scale-125 transition-all" />
                                     <div className="flex-1 min-w-0">
                                       <div className="font-semibold truncate group-hover:text-[#E63946] transition-colors">
                                         {sub.name}
                                       </div>
-                                      {sub.description && (
-                                        <div className="text-[10px] text-muted-foreground truncate mt-0.5">
-                                          {sub.description}
-                                        </div>
-                                      )}
                                     </div>
                                   </button>
                                 );

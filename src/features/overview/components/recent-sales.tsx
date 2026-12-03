@@ -6,13 +6,16 @@ import { ordersQueryOptions } from '@/features/orders/api/queries';
 import { formatPrice } from '@/lib/whatsapp';
 import { Icons } from '@/components/icons';
 import { RecentSalesSkeleton } from './recent-sales-skeleton';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 
 export function RecentSales() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const { data: ordersData, isLoading } = useQuery(ordersQueryOptions({ limit: 5 }));
   const orders = ordersData?.orders || [];
 
-  if (isLoading) {
+  if (!mounted || isLoading) {
     return <RecentSalesSkeleton />;
   }
 
@@ -76,11 +79,10 @@ export function RecentSales() {
                       {formatPrice(order.total_amount)}
                     </span>
                     <span
-                      className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full uppercase ${
-                        order.order_status === 'completada'
+                      className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full uppercase ${order.order_status === 'completada'
                           ? 'bg-emerald-500/10 text-emerald-600'
                           : 'bg-amber-500/10 text-amber-600'
-                      }`}
+                        }`}
                     >
                       {order.order_status === 'completada' ? 'Completada' : 'En proceso'}
                     </span>
