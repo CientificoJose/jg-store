@@ -49,7 +49,6 @@ export function HistorialView() {
   const [logs, setLogs] = useState<ActivityLogRow[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [cronInfo, setCronInfo] = useState<any>(null);
   const [isTriggeringRefill, setIsTriggeringRefill] = useState<boolean>(false);
 
   const fetchLogs = useCallback(async () => {
@@ -68,47 +67,9 @@ export function HistorialView() {
     }
   }, [activeSection, searchQuery]);
 
-  const fetchCronInfo = useCallback(async () => {
-    try {
-      const res = await fetch('/api/scraper/cron', { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        setCronInfo(data);
-      }
-    } catch {}
-  }, []);
-
   useEffect(() => {
     fetchLogs();
   }, [fetchLogs]);
-
-  useEffect(() => {
-    fetchCronInfo();
-  }, [fetchCronInfo]);
-
-  const handleActivateSaturdaySchedule = async () => {
-    try {
-      const res = await fetch('/api/scraper/cron', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          enabled: true,
-          schedule_mode: 'weekly',
-          weekly_day: 5,
-          weekly_hour: 3,
-          weekly_minute: 0,
-          margen_minorista: 100,
-          margen_mayorista: 40
-        })
-      });
-      if (!res.ok) throw new Error('No se pudo guardar la programación semanal');
-      const updated = await res.json();
-      setCronInfo(updated);
-      toast.success('Programación semanal activada: Sábados 03:00 AM (100% Detal / 40% Mayor)');
-    } catch (err: any) {
-      toast.error(err?.message || 'Error al activar programación');
-    }
-  };
 
   const handleRunManualRefill = async () => {
     setIsTriggeringRefill(true);
@@ -118,15 +79,15 @@ export function HistorialView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           category: 'all',
-          default_retail_margin: 100,
-          default_wholesale_margin: 40,
+          default_retail_margin: 40,
+          default_wholesale_margin: 18,
           price_strategy: 'only_new',
-          triggered_by: 'Refill Manual (Historial)'
+          triggered_by: 'Sincronización Manual (Historial)'
         })
       });
       const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Error ejecutando refill');
-      toast.success(data.message || 'Refill sincronizado correctamente');
+      if (!res.ok || !data.success) throw new Error(data.error || 'Error ejecutando sincronización');
+      toast.success(data.message || 'Catálogo sincronizado correctamente');
       fetchLogs();
     } catch (err: any) {
       toast.error(err?.message || 'Error al sincronizar stock');
@@ -189,37 +150,6 @@ export function HistorialView() {
             {isTriggeringRefill ? 'Sincronizando...' : 'Ejecutar Refill Ahora'}
           </Button>
         </div>
-      </div>
-
-      {/* Tarjeta de Estado del Scraping Semanal */}
-      <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={`w-2.5 h-2.5 rounded-full ${cronInfo?.enabled ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-            <h2 className="text-sm font-bold text-foreground">
-              Scraping Automático Semanal (Sábados 03:00 AM ART)
-            </h2>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground font-mono">
-              Márgenes nuevos: {cronInfo?.margen_minorista ?? 100}% Detal / {cronInfo?.margen_mayorista ?? 40}% Mayor
-            </span>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {cronInfo?.next_run
-              ? `Próxima ejecución programada: ${new Date(cronInfo.next_run).toLocaleString('es-AR')}`
-              : 'Programación semanal aún no activada en el servidor de scraping.'}
-          </p>
-        </div>
-
-        <Button
-          variant={cronInfo?.enabled && cronInfo?.schedule_mode === 'weekly' ? 'outline' : 'default'}
-          size="sm"
-          onClick={handleActivateSaturdaySchedule}
-          className="cursor-pointer shrink-0"
-        >
-          {cronInfo?.enabled && cronInfo?.schedule_mode === 'weekly'
-            ? '✓ Sábados 03:00 AM Activo (Reaplicar)'
-            : 'Activar Sábados 03:00 AM (100% / 40%)'}
-        </Button>
       </div>
 
       {/* Pestañas por Sección + Buscador */}

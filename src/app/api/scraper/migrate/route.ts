@@ -52,8 +52,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const {
       category = 'all',
-      default_retail_margin = 100,
-      default_wholesale_margin = 40,
+      default_retail_margin = 40,
+      default_wholesale_margin = 18,
       price_strategy = 'only_new',
       limit
     } = body;
