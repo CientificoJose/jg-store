@@ -4,6 +4,7 @@ import Header from '@/components/layout/header';
 import { InfoSidebar } from '@/components/layout/info-sidebar';
 import { InfobarProvider } from '@/components/ui/infobar';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { SessionActivityTracker } from '@/components/layout/session-activity-tracker';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { currentUser } from '@clerk/nextjs/server';
@@ -60,6 +61,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </a>
         <AppSidebar />
         <SidebarInset id='main-content' tabIndex={-1} className='scroll-mt-16'>
+          <SessionActivityTracker />
           <Header />
           <InfobarProvider defaultOpen={false}>
             {children}

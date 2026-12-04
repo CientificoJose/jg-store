@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useUser } from '@clerk/nextjs';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 
 type SectionType =
+  | 'access_auth'
   | 'manual_note'
   | 'scraping_stock'
   | 'products_prices'
@@ -25,6 +27,7 @@ interface ActivityLogRow {
 
 const SECTIONS = [
   { id: 'all', label: 'Toda la Bitácora' },
+  { id: 'access_auth', label: 'Accesos / Sesiones' },
   { id: 'manual_note', label: 'Notas Manuales' },
   { id: 'scraping_stock', label: 'Scraping & Stock' },
   { id: 'products_prices', label: 'Productos y Precios' },
@@ -33,6 +36,11 @@ const SECTIONS = [
 ] as const;
 
 const SECTION_BADGE: Record<string, { label: string; cls: string; dot: string }> = {
+  access_auth: {
+    label: 'Acceso / Sesión',
+    cls: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
+    dot: 'bg-cyan-500'
+  },
   manual_note: {
     label: 'Nota Manual',
     cls: 'bg-[#E63946]/15 text-[#E63946] border-[#E63946]/30',
@@ -79,6 +87,7 @@ function formatDayHeader(isoDate: string): string {
 }
 
 export function HistorialView() {
+  const { user } = useUser();
   const [activeSection, setActiveSection] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [logs, setLogs] = useState<ActivityLogRow[]>([]);
@@ -92,6 +101,15 @@ export function HistorialView() {
   const [noteActor, setNoteActor] = useState<string>('Administrador');
   const [noteSection, setNoteSection] = useState<SectionType>('manual_note');
   const [isSavingNote, setIsSavingNote] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (user) {
+      const email = user.primaryEmailAddress?.emailAddress || '';
+      const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+      const label = fullName && email ? `${fullName} (${email})` : fullName || email;
+      if (label) setNoteActor(label);
+    }
+  }, [user]);
 
   const fetchLogs = useCallback(async () => {
     setIsLoading(true);
@@ -265,6 +283,7 @@ export function HistorialView() {
                 className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
               >
                 <option value="manual_note">Nota Manual</option>
+                <option value="access_auth">Accesos / Sesiones</option>
                 <option value="scraping_stock">Scraping & Stock</option>
                 <option value="products_prices">Productos y Precios</option>
                 <option value="images_banners">Imágenes y Banners</option>

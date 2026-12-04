@@ -1,4 +1,7 @@
+import { currentUser } from '@clerk/nextjs/server';
+
 export type ActivitySection =
+  | 'access_auth'
   | 'manual_note'
   | 'scraping_stock'
   | 'products_prices'
@@ -29,10 +32,36 @@ const SUPABASE_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE3ODkwNTU2NzQsImV4cCI6MTg5MzQ1NjAwMCwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlzcyI6InN1cGFiYXNlIn0.P5JT7GeyL83BMSwCLkSCqIY9TIo2VGxv86tlYwXXZ2A';
 
 /**
+ * Obtiene el nombre y correo del usuario autenticado en Clerk si no se indicó un actor específico.
+ */
+async function resolveActorName(explicitActor?: string): Promise<string> {
+  if (explicitActor && explicitActor.trim() && explicitActor !== 'Panel Admin') {
+    return explicitActor.trim();
+  }
+
+  try {
+    const user = await currentUser();
+    if (user) {
+      const email = user.primaryEmailAddress?.emailAddress || '';
+      const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+      if (fullName && email) return `${fullName} (${email})`;
+      if (fullName) return fullName;
+      if (email) return email;
+      return user.id;
+    }
+  } catch {
+    // Si se ejecuta fuera de un contexto de request con sesión Clerk, usar fallback
+  }
+
+  return explicitActor || 'Panel Admin';
+}
+
+/**
  * Registra un evento de auditoría en public.activity_logs sin interrumpir la operación principal si falla.
  */
 export async function logActivity(entry: ActivityLogInput): Promise<void> {
   try {
+    const resolvedActor = await resolveActorName(entry.actor);
     await fetch(`${SUPABASE_URL}/rest/v1/activity_logs`, {
       method: 'POST',
       headers: {
@@ -44,7 +73,7 @@ export async function logActivity(entry: ActivityLogInput): Promise<void> {
         section: entry.section,
         action: entry.action,
         title: entry.title,
-        actor: entry.actor || 'Panel Admin',
+        actor: resolvedActor,
         details: entry.details || {}
       })
     });
