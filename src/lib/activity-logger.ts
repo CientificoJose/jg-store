@@ -1,4 +1,5 @@
 export type ActivitySection =
+  | 'manual_note'
   | 'scraping_stock'
   | 'products_prices'
   | 'images_banners'

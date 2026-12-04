@@ -93,7 +93,7 @@ export const navGroups: NavGroup[] = [
         items: []
       },
       {
-        title: 'Historial y Control',
+        title: 'Bitácora',
         url: '/dashboard/historial',
         icon: 'notification',
         shortcut: ['h', 'c'],
