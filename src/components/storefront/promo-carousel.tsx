@@ -9,7 +9,7 @@ import { STORE_VISIBILITY } from '@/config/visibility.config';
 
 export { type CarouselSlide } from '@/types/banner';
 import { type CarouselSlide, resolveBannerOverlay } from '@/types/banner';
-import { FALLBACK_SLIDES } from '@/app/api/banners/route';
+import { FALLBACK_SLIDES } from '@/constants/banners';
 
 export const SLIDES: CarouselSlide[] = FALLBACK_SLIDES;
 
