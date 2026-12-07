@@ -53,8 +53,8 @@ export default function CoronelScraperPage() {
   const [isRunning, setIsRunning] = useState(false);
   const [waitingUser, setWaitingUser] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
-  const [ganancia, setGanancia] = useState(40);
-  const [margenMayorista, setMargenMayorista] = useState(18);
+  const [ganancia, setGanancia] = useState(100);
+  const [margenMayorista, setMargenMayorista] = useState(40);
   const [downloadImages, setDownloadImages] = useState(true);
 
   // Estados de Migración al Catálogo Web (Supabase Dokploy)
@@ -83,6 +83,7 @@ export default function CoronelScraperPage() {
   const [cronNextRun, setCronNextRun] = useState<string | null>(null);
   const [cronLastStatus, setCronLastStatus] = useState<string | null>(null);
   const [cronSaving, setCronSaving] = useState<boolean>(false);
+  const [cronError, setCronError] = useState<string | null>(null);
   const [stockSyncStats, setStockSyncStats] = useState<StockSyncRecord | null>(null);
   const [stockSyncHistory, setStockSyncHistory] = useState<StockSyncRecord[]>([]);
 
@@ -289,6 +290,7 @@ export default function CoronelScraperPage() {
 
   const handleToggleCron = async (newEnabled: boolean) => {
     setCronSaving(true);
+    setCronError(null);
     try {
       const res = await fetch('/api/scraper/cron', {
         method: 'POST',
@@ -300,14 +302,24 @@ export default function CoronelScraperPage() {
           margen_mayorista: margenMayorista
         })
       });
-      if (res.ok) {
-        const data = await res.json();
-        setCronEnabled(Boolean(data.enabled));
-        setCronNextRun(data.next_run);
-        toast.success(newEnabled ? 'Cron automático ACTIVADO' : 'Cron automático DESACTIVADO');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.error || data?.detail || `El servidor del scraper respondió error HTTP ${res.status}.`;
+        setCronError(msg);
+        toast.error(msg);
+        return;
       }
-    } catch {
-      toast.error('Error al guardar configuración de Cron');
+      setCronEnabled(Boolean(data.enabled));
+      setCronNextRun(data.next_run);
+      toast.success(
+        newEnabled
+          ? `Cron ACTIVADO (Stock máx: 10 | Detal: +${ganancia}% | Mayor: +${margenMayorista}%)`
+          : 'Cron automático DESACTIVADO'
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Error de conexión con el servidor de Cron';
+      setCronError(msg);
+      toast.error(msg);
     } finally {
       setCronSaving(false);
     }
@@ -316,6 +328,7 @@ export default function CoronelScraperPage() {
   const handleUpdateCronInterval = async (interval: number) => {
     setCronInterval(interval);
     setCronSaving(true);
+    setCronError(null);
     try {
       const res = await fetch('/api/scraper/cron', {
         method: 'POST',
@@ -327,15 +340,21 @@ export default function CoronelScraperPage() {
           margen_mayorista: margenMayorista
         })
       });
-      if (res.ok) {
-        const data = await res.json();
-        setCronNextRun(data.next_run);
-        toast.success(
-          `Frecuencia actualizada: cada ${interval >= 60 ? `${interval / 60}h` : `${interval}m`}`
-        );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.error || data?.detail || `No se pudo actualizar la frecuencia (HTTP ${res.status}).`;
+        setCronError(msg);
+        toast.error(msg);
+        return;
       }
-    } catch {
-      toast.error('Error al actualizar intervalo');
+      setCronNextRun(data.next_run);
+      toast.success(
+        `Frecuencia actualizada: cada ${interval >= 60 ? `${interval / 60}h` : `${interval}m`}`
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Error al actualizar intervalo';
+      setCronError(msg);
+      toast.error(msg);
     } finally {
       setCronSaving(false);
     }
@@ -1465,7 +1484,7 @@ export default function CoronelScraperPage() {
                       <span className='w-1.5 h-1.5 rounded-full bg-amber-400' />
                       Duración última:{' '}
                       <strong className='text-foreground'>
-                        {stockSyncStats?.duration_formatted || cronLastStatus || '41m 01s'}
+                        {stockSyncStats?.duration_formatted || cronLastStatus || 'Sin corridas aún'}
                       </strong>
                     </span>
 
@@ -1473,6 +1492,44 @@ export default function CoronelScraperPage() {
                       Modo: 100% Automático (Desatendido)
                     </span>
                   </div>
+
+                  {/* Resumen explícito de a cuánto y en cuánto se actualizarán Stock y Precios */}
+                  <div className='mt-3 flex flex-wrap items-center gap-2 text-[11px]'>
+                    <span className='px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 font-semibold'>
+                      Stock Máx: 10 unid. (Agotados: 0)
+                    </span>
+                    <span className='px-2.5 py-1 rounded-lg bg-blue-500/10 border border-blue-500/25 text-blue-400 font-semibold flex items-center gap-1.5'>
+                      Margen Detal:
+                      <input
+                        type='number'
+                        min={0}
+                        max={500}
+                        value={ganancia}
+                        onChange={(e) => setGanancia(Math.max(0, Number(e.target.value) || 0))}
+                        className='w-12 bg-background/60 border border-blue-500/30 rounded px-1 py-0.5 text-center text-foreground font-mono'
+                      />
+                      %
+                    </span>
+                    <span className='px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-400 font-semibold flex items-center gap-1.5'>
+                      Margen Mayor:
+                      <input
+                        type='number'
+                        min={0}
+                        max={500}
+                        value={margenMayorista}
+                        onChange={(e) => setMargenMayorista(Math.max(0, Number(e.target.value) || 0))}
+                        className='w-12 bg-background/60 border border-amber-500/30 rounded px-1 py-0.5 text-center text-foreground font-mono'
+                      />
+                      %
+                    </span>
+                  </div>
+
+                  {cronError && (
+                    <div className='mt-3 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400 flex items-center gap-2'>
+                      <Icons.alertCircle className='w-4 h-4 shrink-0' />
+                      <span>{cronError}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1638,7 +1695,7 @@ export default function CoronelScraperPage() {
                   <span>Catálogo Escaneado</span>
                 </span>
                 <div className='text-2xl font-bebas text-foreground mt-1'>
-                  {stockSyncStats?.total_scraped?.toLocaleString() || '23.176'}
+                  {stockSyncStats?.total_scraped?.toLocaleString() || '—'}
                 </div>
                 <span className='text-[11px] text-muted-foreground font-medium'>
                   Artículos en Coronel
@@ -1651,10 +1708,10 @@ export default function CoronelScraperPage() {
                   <span>Activos con Stock</span>
                 </span>
                 <div className='text-2xl font-bebas text-emerald-400 mt-1'>
-                  {stockSyncStats?.active_stock?.toLocaleString() || '318'}
+                  {stockSyncStats?.active_stock?.toLocaleString() || '—'}
                 </div>
                 <span className='text-[11px] text-emerald-500 font-medium'>
-                  En existencia (stock = 999)
+                  En existencia (stock máx = 10)
                 </span>
               </div>
 
@@ -1664,7 +1721,7 @@ export default function CoronelScraperPage() {
                   <span>Discontinuados</span>
                 </span>
                 <div className='text-2xl font-bebas text-rose-400 mt-1'>
-                  {stockSyncStats?.stock_zero?.toLocaleString() || '28'}
+                  {stockSyncStats?.stock_zero?.toLocaleString() || '—'}
                 </div>
                 <span className='text-[11px] text-rose-500 font-medium'>
                   Agotados en la web (stock = 0)
@@ -1677,7 +1734,7 @@ export default function CoronelScraperPage() {
                   <span>Precios Recalculados</span>
                 </span>
                 <div className='text-2xl font-bebas text-[#D4A017] mt-1'>
-                  {stockSyncStats?.prices_recalculated?.toLocaleString() || '12'}
+                  {stockSyncStats?.prices_recalculated?.toLocaleString() || '—'}
                 </div>
                 <span className='text-[11px] text-amber-500/80 font-medium'>
                   Por cambio de costo proveedor
@@ -1983,13 +2040,13 @@ export default function CoronelScraperPage() {
             <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
               <div className='p-4 rounded-xl bg-card border border-border'>
                 <span className='text-xs text-muted-foreground uppercase font-semibold'>
-                  Total Artículos en Catálogo
+                  Total Artículos en Tienda (Supabase)
                 </span>
                 <div className='text-2xl font-bebas text-foreground mt-1'>
-                  {dbStats?.total_products?.toLocaleString() || '23.190'}
+                  {webProductCount !== null ? webProductCount.toLocaleString() : '—'}
                 </div>
                 <span className='text-[11px] text-muted-foreground font-medium'>
-                  Base de datos consolidada
+                  Base de datos real en producción
                 </span>
               </div>
 
@@ -1998,7 +2055,7 @@ export default function CoronelScraperPage() {
                   <span className='w-2 h-2 rounded-full bg-emerald-400' />
                   Política de Artículos Activos
                 </span>
-                <div className='text-2xl font-bebas text-emerald-400 mt-1'>Stock = 999</div>
+                <div className='text-2xl font-bebas text-emerald-400 mt-1'>Stock Máx = 10</div>
                 <span className='text-[11px] text-muted-foreground'>
                   Visibles y habilitados para venta en la tienda
                 </span>

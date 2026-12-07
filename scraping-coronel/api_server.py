@@ -97,8 +97,8 @@ state = ProcessState()
 
 class StartScraperRequest(BaseModel):
     mode: str = "scrape"
-    ganancia: int = 40
-    margen_mayorista: Optional[int] = 18
+    ganancia: int = 100
+    margen_mayorista: Optional[int] = 40
     download_images: bool = True
 
 class UpdateMarginsRequest(BaseModel):
@@ -510,15 +510,15 @@ CRON_FILE = os.path.join(BASE_DIR, "cron_config.json")
 class CronConfigRequest(BaseModel):
     enabled: bool
     interval_minutes: int = 360
-    margen_minorista: int = 40
-    margen_mayorista: int = 18
+    margen_minorista: int = 100
+    margen_mayorista: int = 40
 
 class CronManager:
     def __init__(self):
         self.enabled = False
         self.interval_minutes = 360
-        self.margen_minorista = 40
-        self.margen_mayorista = 18
+        self.margen_minorista = 100
+        self.margen_mayorista = 40
         self.last_run = None
         self.next_run = None
         self.last_status = None

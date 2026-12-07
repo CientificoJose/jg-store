@@ -67,7 +67,15 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify(body)
     });
 
-    const data = await res.json();
+    const rawText = await res.text();
+    let data: any = null;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      data = {
+        error: `El servidor del scraper (${scraperHost}) respondió HTTP ${res.status} (${rawText.slice(0, 120) || 'Error interno'}). Verifica que el servicio Docker de Coronel esté encendido.`
+      };
+    }
     return Response.json(data, { status: res.status });
   } catch (err: any) {
     return Response.json({ error: `Error enviando comando cron: ${err.message}` }, { status: 500 });

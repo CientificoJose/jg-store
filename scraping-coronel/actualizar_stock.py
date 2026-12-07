@@ -274,7 +274,7 @@ def scraping_product(driver, max_retries=MAX_RETRIES, wait_time=WAIT_TIME):
             'codigo': base_code,
             'categoria': categoria,
             'precio_costo': costo,
-            'stock': 999999
+            'stock': 10
         })
 
         # Si tiene variante válida, registrar también variant_sku para compatibilidad
@@ -285,7 +285,7 @@ def scraping_product(driver, max_retries=MAX_RETRIES, wait_time=WAIT_TIME):
                 'codigo': variant_sku,
                 'categoria': categoria,
                 'precio_costo': costo,
-                'stock': 999999
+                'stock': 10
             })
 
     return products, categoria
@@ -414,8 +414,8 @@ def sync_sqlite_stock_and_prices(scraped_products, base_dir=None, excel_map=None
             for row in c.fetchall():
                 sqlite_items[row[0]] = {
                     'costo': row[1] or 0.0,
-                    'margen_min': row[2] if row[2] is not None else 40.0,
-                    'margen_may': row[3] if row[3] is not None else 18.0,
+                    'margen_min': row[2] if row[2] is not None else 100.0,
+                    'margen_may': row[3] if row[3] is not None else 40.0,
                     'precio_min': row[4] or 0.0,
                     'precio_may': row[5] or 0.0,
                     'barcode': row[6] or None
@@ -446,7 +446,7 @@ def sync_sqlite_stock_and_prices(scraped_products, base_dir=None, excel_map=None
 
                         c.execute("""
                             UPDATE productos SET 
-                                stock = 999999,
+                                stock = 10,
                                 precio_costo = ?,
                                 precio_minorista = ?,
                                 precio_mayorista = ?,
@@ -465,23 +465,23 @@ def sync_sqlite_stock_and_prices(scraped_products, base_dir=None, excel_map=None
                             item['barcode'] = barcode_val
                     else:
                         # El costo NO cambió: SOLO actualizamos stock (y barcode si faltaba)
-                        c.execute("UPDATE productos SET stock = 999999, codigo_barra = COALESCE(?, codigo_barra), updated_at = ? WHERE codigo = ?", (barcode_val, now_str, code))
+                        c.execute("UPDATE productos SET stock = 10, codigo_barra = COALESCE(?, codigo_barra), updated_at = ? WHERE codigo = ?", (barcode_val, now_str, code))
                     
                     updated_activos += 1
                 else:
                     # Producto nuevo detectado en scraping
-                    p_min = round(nuevo_costo * 1.40, 2) if nuevo_costo > 0 else 0.0
-                    p_may = round(nuevo_costo * 1.18, 2) if nuevo_costo > 0 else 0.0
+                    p_min = round(nuevo_costo * 2.00, 2) if nuevo_costo > 0 else 0.0
+                    p_may = round(nuevo_costo * 1.40, 2) if nuevo_costo > 0 else 0.0
                     c.execute("""
                         INSERT OR REPLACE INTO productos (
                             codigo, codigo_barra, categoria, precio_costo, margen_minorista, margen_mayorista,
                             precio_minorista, precio_mayorista, precio_venta, stock, updated_at
-                        ) VALUES (?, ?, ?, ?, 40.0, 18.0, ?, ?, ?, 999999, ?)
+                        ) VALUES (?, ?, ?, ?, 100.0, 40.0, ?, ?, ?, 10, ?)
                     """, (code, barcode_val, p.get('categoria', ''), nuevo_costo, p_min, p_may, p_min, now_str))
                     sqlite_items[code] = {
                         'costo': nuevo_costo,
-                        'margen_min': 40.0,
-                        'margen_may': 18.0,
+                        'margen_min': 100.0,
+                        'margen_may': 40.0,
                         'precio_min': p_min,
                         'precio_may': p_may,
                         'barcode': barcode_val
@@ -601,11 +601,11 @@ def sync_supabase_stock_and_prices(scraped_products, sqlite_items=None, excel_ma
                     ratio_may = float(prod.get('wholesale_price') or prod['retail_price']) / costo_anterior
                 elif sqlite_items and sku in sqlite_items:
                     m = sqlite_items[sku]
-                    ratio_min = 1.0 + (m.get('margen_min', 40.0) / 100.0)
-                    ratio_may = 1.0 + (m.get('margen_may', 18.0) / 100.0)
+                    ratio_min = 1.0 + (m.get('margen_min', 100.0) / 100.0)
+                    ratio_may = 1.0 + (m.get('margen_may', 40.0) / 100.0)
                 else:
-                    ratio_min = 1.40
-                    ratio_may = 1.18
+                    ratio_min = 2.00
+                    ratio_may = 1.40
 
                 nuevo_retail = round(nuevo_costo * ratio_min, 2)
                 nuevo_wholesale = round(nuevo_costo * ratio_may, 2)
