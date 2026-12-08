@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useUser } from '@clerk/nextjs';
+import { useAuthPromptStore } from '@/hooks/use-auth-prompt-store';
 import { StoreProduct, ProductVariant } from '@/types/store';
 import { formatPrice, JG_STORE_WHATSAPP_NUMBER } from '@/lib/whatsapp';
 import { useCartStore } from '@/hooks/use-cart-store';
@@ -19,10 +21,18 @@ interface ProductDetailViewProps {
 }
 
 export function ProductDetailView({ product, relatedProducts }: ProductDetailViewProps) {
+  const { isSignedIn } = useUser();
+  const openAuthPrompt = useAuthPromptStore((s) => s.openAuthPrompt);
   const { addItem, setOpen } = useCartStore();
   const { isFavorite, toggleFavorite } = useFavoritesStore();
   const whatsappNumber = useStoreConfigStore((s) => s.general.whatsappNumber);
-  const isFav = isFavorite(product.id);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isFav = mounted && isFavorite(product.id);
 
   // Selector de cantidad y variantes
   const variants = product.product_variants || [];
@@ -99,6 +109,14 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
   };
 
   const handleBuyNowWhatsApp = async () => {
+    if (!isSignedIn) {
+      openAuthPrompt({
+        title: 'Inicia sesión para comprar',
+        description:
+          'Para comprar este producto o solicitar tu cotización por WhatsApp necesitas iniciar sesión con tu cuenta.'
+      });
+      return;
+    }
     if (isOutOfStock || isBuyingNow) return;
     setIsBuyingNow(true);
 

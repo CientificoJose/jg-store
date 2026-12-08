@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
+import { useUser } from '@clerk/nextjs';
 import { Icons } from '@/components/icons';
 import { useCartStore } from '@/hooks/use-cart-store';
+import { useAuthPromptStore } from '@/hooks/use-auth-prompt-store';
 import { JG_STORE_WHATSAPP_NUMBER } from '@/lib/whatsapp';
 import { STORE_VISIBILITY } from '@/config/visibility.config';
 
@@ -19,6 +21,8 @@ interface PromoCarouselProps {
 }
 
 export function PromoCarousel({ onExploreCatalog, onSelectCategory }: PromoCarouselProps) {
+  const { isSignedIn } = useUser();
+  const openAuthPrompt = useAuthPromptStore((s) => s.openAuthPrompt);
   const [slides, setSlides] = useState<CarouselSlide[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -95,6 +99,14 @@ export function PromoCarousel({ onExploreCatalog, onSelectCategory }: PromoCarou
     } else if (type === 'wholesale') {
       toggleWholesaleMode();
     } else if (type === 'whatsapp') {
+      if (!isSignedIn) {
+        openAuthPrompt({
+          title: 'Inicia sesión para cotizar por WhatsApp',
+          description:
+            'Para solicitar una cotización o asesoramiento por WhatsApp necesitas iniciar sesión con tu cuenta.'
+        });
+        return;
+      }
       const url = `https://wa.me/${JG_STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(
         '¡Hola JG Store! Vi los banners promocionales en la tienda y quiero hacer una consulta sobre precios mayoristas y catálogo.'
       )}`;

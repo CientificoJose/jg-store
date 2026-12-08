@@ -2,7 +2,10 @@
 
 import React, { useState, useRef } from 'react';
 import Image from 'next/image';
+import { useUser } from '@clerk/nextjs';
 import { useCartStore, getCartItemKey } from '@/hooks/use-cart-store';
+import { useAuthPromptStore } from '@/hooks/use-auth-prompt-store';
+import { AuthRequiredModal } from './auth-required-modal';
 import { formatPrice, buildWhatsAppUrl, WHOLESALE_MIN_AMOUNT_ARS } from '@/lib/whatsapp';
 import { Icons } from '@/components/icons';
 import { useStoreConfigStore } from '@/hooks/use-store-config-store';
@@ -10,6 +13,8 @@ import { STORE_VISIBILITY } from '@/config/visibility.config';
 import { toast } from 'sonner';
 
 export function CartDrawer() {
+  const { isSignedIn } = useUser();
+  const openAuthPrompt = useAuthPromptStore((s) => s.openAuthPrompt);
   const {
     items,
     isOpen,
@@ -42,7 +47,7 @@ export function CartDrawer() {
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const cityInputRef = useRef<HTMLInputElement>(null);
 
-  if (!isOpen) return null;
+  if (!isOpen) return <AuthRequiredModal />;
 
   const summary = getSummary();
   const percentToWholesale = Math.min(
@@ -71,6 +76,15 @@ export function CartDrawer() {
   };
 
   const handleCheckoutWhatsApp = async () => {
+    if (!isSignedIn) {
+      openAuthPrompt({
+        title: 'Inicia sesión para comprar o cotizar',
+        description:
+          'Para finalizar tu pedido o solicitar una cotización por WhatsApp necesitas iniciar sesión con tu cuenta.'
+      });
+      return;
+    }
+
     if (items.length === 0) {
       toast.error('Tu carrito está vacío.');
       return;
@@ -181,12 +195,13 @@ export function CartDrawer() {
   };
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setOpen(false);
-      }}
-      className='fixed inset-0 z-50 overflow-hidden bg-black/65 backdrop-blur-sm animate-in fade-in duration-200 font-gotham'
-    >
+    <>
+      <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setOpen(false);
+        }}
+        className='fixed inset-0 z-50 overflow-hidden bg-black/65 backdrop-blur-sm animate-in fade-in duration-200 font-gotham'
+      >
       <div className='absolute inset-y-0 right-0 max-w-full flex pl-0 sm:pl-8 lg:pl-16'>
         <div className='w-screen max-w-full sm:max-w-2xl md:max-w-4xl lg:max-w-5xl bg-card border-l border-border/80 shadow-2xl flex flex-col h-full'>
           {/* Header del Carrito */}
@@ -774,5 +789,7 @@ export function CartDrawer() {
         </div>
       </div>
     </div>
+      <AuthRequiredModal />
+    </>
   );
 }

@@ -43,6 +43,7 @@ export function StoreFront() {
   const [onlyInStock, setOnlyInStock] = useState<boolean>(false);
   const [quickViewProduct, setQuickViewProduct] = useState<StoreProduct | null>(null);
   const [bottomVisibleCount, setBottomVisibleCount] = useState<number>(5);
+  const [showAuthPromptModal, setShowAuthPromptModal] = useState<boolean>(false);
 
   const { favoriteIds, showOnlyFavorites, setShowOnlyFavorites } = useFavoritesStore();
 
@@ -225,6 +226,10 @@ export function StoreFront() {
   };
 
   const handleSelectCategory = (cat: string, subcat: string = 'all') => {
+    if (isAuthLoaded && !isSignedIn && (cat !== 'all' || subcat !== 'all')) {
+      setShowAuthPromptModal(true);
+      return;
+    }
     setSelectedCategory(cat);
     setSelectedSubcategory(subcat);
     setSearchQuery('');
@@ -239,6 +244,10 @@ export function StoreFront() {
   };
 
   const handleSelectBrand = (brandName: string) => {
+    if (isAuthLoaded && !isSignedIn) {
+      setShowAuthPromptModal(true);
+      return;
+    }
     setSelectedCategory('all');
     setSelectedSubcategory('all');
     setSearchQuery(brandName);
@@ -258,6 +267,10 @@ export function StoreFront() {
         selectedCategory={selectedCategory}
         selectedSubcategory={selectedSubcategory}
         onSearchChange={(q) => {
+          if (isAuthLoaded && !isSignedIn && q.trim()) {
+            setShowAuthPromptModal(true);
+            return;
+          }
           setSearchQuery(q);
           if (q.trim()) {
             setSelectedCategory('all');
@@ -319,42 +332,7 @@ export function StoreFront() {
 
       {/* Cuadrícula Principal de Productos */}
       <main id="catalogo-productos" className="flex-1">
-        {isAuthLoaded && !isSignedIn && isFilteredView ? (
-          <section className="max-w-3xl mx-auto px-4 py-14 text-center space-y-4">
-            <div className="p-8 rounded-3xl border border-[#E63946]/30 bg-card shadow-xl space-y-4">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E63946]/10 text-[#E63946] text-xs font-bold">
-                Acceso exclusivo para clientes registrados
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-bebas tracking-wide text-foreground">
-                Inicia sesión para ver todo el catálogo
-              </h2>
-              <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
-                Registrate gratis o inicia sesión con tu cuenta para buscar, explorar todas las categorías y ver los más de 1.800 productos disponibles.
-              </p>
-              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-                <Link
-                  href="/sign-in"
-                  className="px-6 py-3 rounded-xl bg-[#E63946] hover:bg-[#d62839] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-[#E63946]/30 transition-all"
-                >
-                  Iniciar sesión
-                </Link>
-                <Link
-                  href="/sign-up"
-                  className="px-6 py-3 rounded-xl border border-border bg-background hover:bg-muted text-foreground font-semibold text-xs sm:text-sm transition-all"
-                >
-                  Crear cuenta
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleResetHome}
-                  className="px-4 py-3 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  Volver a la portada
-                </button>
-              </div>
-            </div>
-          </section>
-        ) : isLoading ? (
+        {isLoading ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
             <div className="h-7 w-52 rounded-lg bg-muted/50 animate-pulse" />
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
@@ -426,29 +404,16 @@ export function StoreFront() {
                   ))}
                 </div>
 
-                {/* Botón Ver más / Mostrar menos (bloqueado si no inició sesión) */}
+                {/* Botón Ver más / Mostrar menos (si no inició sesión, pregunta antes) */}
                 {isAuthLoaded && !isSignedIn ? (
-                  <div className="mt-8 p-6 rounded-2xl border border-[#E63946]/30 bg-card/80 text-center space-y-3">
-                    <p className="text-sm font-bold text-foreground">
-                      ¿Quieres ver todos los productos del catálogo?
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Inicia sesión o crea tu cuenta para desbloquear el catálogo completo.
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                      <Link
-                        href="/sign-in"
-                        className="px-6 py-2.5 rounded-xl bg-[#E63946] hover:bg-[#d62839] text-white font-semibold text-xs sm:text-sm shadow-md shadow-[#E63946]/25 transition-all"
-                      >
-                        Iniciar sesión para ver más
-                      </Link>
-                      <Link
-                        href="/sign-up"
-                        className="px-5 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground font-semibold text-xs sm:text-sm transition-all"
-                      >
-                        Crear cuenta
-                      </Link>
-                    </div>
+                  <div className="mt-8 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowAuthPromptModal(true)}
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#E63946] hover:bg-[#d62839] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-[#E63946]/25 transition-all cursor-pointer"
+                    >
+                      <span>Ver más productos</span>
+                    </button>
                   </div>
                 ) : (weeklyShowcase.hasMoreBottom || bottomVisibleCount > 5) && (
                   <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -481,6 +446,38 @@ export function StoreFront() {
           </>
         )}
       </main>
+
+      {/* Modal de Aviso para Iniciar Sesión cuando quiere ver más productos */}
+      {showAuthPromptModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm font-gotham animate-in fade-in duration-150">
+          <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 text-center">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-[#E63946]/15 border border-[#E63946]/30 text-[#E63946] flex items-center justify-center">
+              <span className="text-xl font-bold">🔒</span>
+            </div>
+            <h3 className="text-2xl font-bebas tracking-wide text-foreground">
+              ¿Quieres iniciar sesión para ver más productos?
+            </h3>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              Para explorar todo el catálogo, buscar artículos o filtrar por categorías necesitas iniciar sesión. Si prefieres, puedes seguir viendo la portada principal.
+            </p>
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+              <Link
+                href="/sign-in"
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#E63946] hover:bg-[#d62839] text-white font-semibold text-xs sm:text-sm shadow-md shadow-[#E63946]/25 transition-all"
+              >
+                Sí, iniciar sesión
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowAuthPromptModal(false)}
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground font-semibold text-xs sm:text-sm transition-all cursor-pointer"
+              >
+                No, seguir en la portada
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Registro de sesión de cliente en Bitácora y Modal de Perfil */}
       <SessionActivityTracker />

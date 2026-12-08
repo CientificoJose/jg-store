@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useUser } from '@clerk/nextjs';
+import { useAuthPromptStore } from '@/hooks/use-auth-prompt-store';
 import { StoreProduct, ProductVariant } from '@/types/store';
 import { formatPrice, JG_STORE_WHATSAPP_NUMBER } from '@/lib/whatsapp';
 import { useCartStore } from '@/hooks/use-cart-store';
@@ -15,6 +17,8 @@ interface WeeklyFeaturedSpotlightProps {
 }
 
 export function WeeklyFeaturedSpotlight({ product }: WeeklyFeaturedSpotlightProps) {
+  const { isSignedIn } = useUser();
+  const openAuthPrompt = useAuthPromptStore((s) => s.openAuthPrompt);
   const { addItem, setOpen } = useCartStore();
   const variants = product?.product_variants || [];
 
@@ -75,6 +79,15 @@ export function WeeklyFeaturedSpotlight({ product }: WeeklyFeaturedSpotlightProp
   };
 
   const handleWhatsAppQuote = () => {
+    if (!isSignedIn) {
+      openAuthPrompt({
+        title: 'Inicia sesión para cotizar por WhatsApp',
+        description:
+          'Para solicitar una cotización por WhatsApp necesitas iniciar sesión con tu cuenta.'
+      });
+      return;
+    }
+
     const colorText = selectedVariant?.attribute_color
       ? ` - Color: ${selectedVariant.attribute_color}`
       : '';

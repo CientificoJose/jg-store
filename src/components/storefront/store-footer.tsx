@@ -3,9 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useUser } from '@clerk/nextjs';
 import { Logo } from '@/components/brand/logo';
 import { Icons } from '@/components/icons';
 import { useStoreConfigStore } from '@/hooks/use-store-config-store';
+import { useAuthPromptStore } from '@/hooks/use-auth-prompt-store';
 import { OFFICIAL_BRANDS } from './brands-strip';
 
 interface StoreFooterProps {
@@ -15,6 +17,8 @@ interface StoreFooterProps {
 }
 
 export function StoreFooter({ onResetHome, onSelectBrand }: StoreFooterProps) {
+  const { isSignedIn } = useUser();
+  const openAuthPrompt = useAuthPromptStore((s) => s.openAuthPrompt);
   const general = useStoreConfigStore((s) => s.general);
   const cleanPhone = (general.whatsappNumber || '5491155550000').replace(/[^0-9]/g, '');
 
@@ -36,6 +40,16 @@ export function StoreFooter({ onResetHome, onSelectBrand }: StoreFooterProps) {
                   href={`https://wa.me/${cleanPhone}`}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={(e) => {
+                    if (!isSignedIn) {
+                      e.preventDefault();
+                      openAuthPrompt({
+                        title: 'Inicia sesión para cotizar por WhatsApp',
+                        description:
+                          'Para comunicarte o solicitar cotizaciones por WhatsApp necesitas iniciar sesión con tu cuenta.'
+                      });
+                    }
+                  }}
                   className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center justify-center transition-colors"
                   title="WhatsApp Oficial"
                 >

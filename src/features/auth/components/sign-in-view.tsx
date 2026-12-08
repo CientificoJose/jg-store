@@ -1,18 +1,26 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { SignIn as ClerkSignInForm } from '@clerk/nextjs';
-import { Metadata } from 'next';
+import { SignIn as ClerkSignInForm, useUser } from '@clerk/nextjs';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { InteractiveGridPattern } from './interactive-grid';
 import { BrandLogo } from '@/components/brand/logo';
 
-
-export const metadata: Metadata = {
-  title: 'Authentication',
-  description: 'Authentication forms built using the components.'
-};
-
 export default function SignInViewPage() {
+  const [mounted, setMounted] = useState(false);
+  const { isLoaded, isSignedIn } = useUser();
+  const router = useRouter();
+
+  useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (isLoaded && isSignedIn) {
+      router.replace('/');
+    }
+  }, [isLoaded, isSignedIn, router]);
   return (
     <div className='relative flex min-h-screen flex-col items-center justify-center overflow-hidden md:grid lg:max-w-none lg:grid-cols-2 lg:px-0'>
       <Link
@@ -46,7 +54,11 @@ export default function SignInViewPage() {
       </div>
       <div className='flex h-full items-center justify-center p-4 lg:p-8'>
         <div className='flex w-full max-w-md flex-col items-center justify-center space-y-6'>
-          <ClerkSignInForm fallbackRedirectUrl='/dashboard/overview' forceRedirectUrl='/dashboard/overview' />
+          {mounted ? (
+            <ClerkSignInForm fallbackRedirectUrl='/' forceRedirectUrl='/' />
+          ) : (
+            <div className='h-[420px] w-full max-w-sm rounded-2xl border border-border/60 bg-card/50 animate-pulse' />
+          )}
         </div>
       </div>
     </div>

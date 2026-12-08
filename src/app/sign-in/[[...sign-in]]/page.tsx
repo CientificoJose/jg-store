@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import SignInViewPage from '@/features/auth/components/sign-in-view';
 
 export const metadata: Metadata = {
@@ -6,6 +7,14 @@ export const metadata: Metadata = {
   description: 'Inicia sesión en tu cuenta de JG-STORE Polirubro.'
 };
 
-export default function Page() {
+export default async function Page({
+  params
+}: {
+  params: Promise<{ 'sign-in'?: string[] }>;
+}) {
+  const resolved = await params;
+  if (resolved?.['sign-in']?.includes('tasks')) {
+    redirect('/');
+  }
   return <SignInViewPage />;
 }

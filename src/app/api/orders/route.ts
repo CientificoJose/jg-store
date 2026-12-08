@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 import {
   createOrder,
   getOrders,
@@ -27,6 +28,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const { userId } = await auth();
+    if (!userId) {
+      return Response.json(
+        { error: 'Debes iniciar sesión para realizar una compra o cotización.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json().catch(() => ({}));
     const { items, customer, payment_method, shipping_method, notes } = body as {
       items: CartItem[];

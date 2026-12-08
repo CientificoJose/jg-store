@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useUser } from '@clerk/nextjs';
+import { useAuthPromptStore } from '@/hooks/use-auth-prompt-store';
 import { StoreProduct } from '@/types/store';
 import { fetchStoreProducts } from '@/lib/store-service';
 import { useFavoritesStore } from '@/hooks/use-favorites-store';
@@ -15,7 +17,9 @@ import { ProductCard } from './product-card';
 import { ProductQuickView } from './product-quick-view';
 
 export function FavoritesView() {
-  const { favoriteIds, clearFavorites } = useFavoritesStore();
+  const { isSignedIn } = useUser();
+  const openAuthPrompt = useAuthPromptStore((s) => s.openAuthPrompt);
+  const { favoriteIds, toggleFavorite, clearFavorites } = useFavoritesStore();
   const { addItem, setOpen, wholesaleMode } = useCartStore();
   const whatsappNumber = useStoreConfigStore((s) => s.general.whatsappNumber);
 
@@ -42,6 +46,20 @@ export function FavoritesView() {
   }, []);
 
   const favoriteProducts = allProducts.filter((p) => favoriteIds.includes(p.id));
+
+  // Limpiar IDs obsoletos de favoritos (productos eliminados o consolidados)
+  useEffect(() => {
+    if (isLoading || allProducts.length === 0 || favoriteIds.length === 0) return;
+    const validIds = new Set(allProducts.map((p) => p.id));
+    const staleIds = favoriteIds.filter((id) => !validIds.has(id));
+    if (staleIds.length > 0) {
+      if (staleIds.length === favoriteIds.length) {
+        clearFavorites();
+      } else {
+        staleIds.forEach((id) => toggleFavorite(id));
+      }
+    }
+  }, [isLoading, allProducts, favoriteIds, clearFavorites, toggleFavorite]);
   const suggestedProducts = allProducts
     .filter((p) => !favoriteIds.includes(p.id) && p.featured)
     .slice(0, 4);
@@ -76,6 +94,15 @@ export function FavoritesView() {
   };
 
   const handleQuoteAllWhatsApp = () => {
+    if (!isSignedIn) {
+      openAuthPrompt({
+        title: 'Inicia sesión para cotizar por WhatsApp',
+        description:
+          'Para cotizar tu lista de favoritos por WhatsApp necesitas iniciar sesión con tu cuenta.'
+      });
+      return;
+    }
+
     if (favoriteProducts.length === 0) return;
 
     let msg = `¡Hola JG Store! 👋 Quiero consultar y cotizar mi lista de *Productos Favoritos*:\n\n`;
