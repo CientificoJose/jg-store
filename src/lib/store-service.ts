@@ -49,6 +49,7 @@ export interface FetchProductsOptions {
   sort?: ProductSortOption;
   onlyInStock?: boolean;
   stockStatus?: string;
+  limit?: number;
 }
 
 import { performSmartSearch, SearchMatchMetadata } from './search-engine';
@@ -68,7 +69,8 @@ export async function fetchStoreProductsWithMeta(
     search,
     sort = 'popular',
     onlyInStock = false,
-    stockStatus
+    stockStatus,
+    limit
   } = options;
 
   let products: StoreProduct[] = [];
@@ -80,14 +82,15 @@ export async function fetchStoreProductsWithMeta(
     connectedToSupabase = true;
   } else if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     try {
-      // 1. Obtener primer lote (0-999) con conteo exacto y variantes anidadas
+      // 1. Obtener primer lote (rápido si hay limit, o 0-999 completo)
+      const rangeEnd = limit && limit > 0 ? limit - 1 : 999;
       const headRes = await fetch(`${SUPABASE_URL}/rest/v1/products?select=*,product_variants(*)`, {
         method: 'GET',
         headers: {
           apikey: SUPABASE_ANON_KEY,
           Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
           'Content-Type': 'application/json',
-          Range: '0-999',
+          Range: `0-${rangeEnd}`,
           Prefer: 'count=exact'
         },
         cache: 'no-store'
@@ -102,8 +105,8 @@ export async function fetchStoreProductsWithMeta(
         const cr = headRes.headers.get('content-range');
         const totalInDb = cr ? parseInt(cr.split('/')[1], 10) : allBatches.length;
 
-        // Si hay más de 1000 productos, traer los siguientes lotes en paralelo
-        if (totalInDb > 1000) {
+        // Si no es una carga rápida con limit y hay más de 1000 productos, traer los siguientes lotes en paralelo
+        if (!limit && totalInDb > 1000) {
           const numBatches = Math.ceil(totalInDb / 1000);
           const remainingPromises = [];
           for (let i = 1; i < numBatches; i++) {

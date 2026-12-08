@@ -50,9 +50,15 @@ export function StoreFront() {
   const [searchMetadata, setSearchMetadata] = useState<SearchMatchMetadata | undefined>(undefined);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Carga de productos
+  // Carga de productos (carga rápida inicial de 60 en portada + hidratación completa en segundo plano)
   useEffect(() => {
     let isMounted = true;
+    const isInitialHome =
+      selectedCategory === 'all' &&
+      selectedSubcategory === 'all' &&
+      !searchQuery.trim() &&
+      products.length === 0;
+
     setIsLoading(true);
 
     fetchStoreProductsWithMeta({
@@ -60,13 +66,29 @@ export function StoreFront() {
       subcategory: selectedSubcategory,
       search: searchQuery,
       sort: sortOption,
-      onlyInStock
+      onlyInStock,
+      limit: isInitialHome ? 60 : undefined
     })
       .then((data) => {
-        if (isMounted) {
-          setProducts(data.products);
-          setSearchMetadata(data.searchMetadata);
-          setIsLoading(false);
+        if (!isMounted) return;
+        setProducts(data.products);
+        setSearchMetadata(data.searchMetadata);
+        setIsLoading(false);
+
+        if (isInitialHome) {
+          fetchStoreProductsWithMeta({
+            category: selectedCategory,
+            subcategory: selectedSubcategory,
+            search: searchQuery,
+            sort: sortOption,
+            onlyInStock
+          })
+            .then((fullData) => {
+              if (isMounted && fullData.products.length > data.products.length) {
+                setProducts(fullData.products);
+              }
+            })
+            .catch(() => {});
         }
       })
       .catch(() => {
@@ -333,11 +355,21 @@ export function StoreFront() {
             </div>
           </section>
         ) : isLoading ? (
-          <div className="max-w-7xl mx-auto px-4 py-16 text-center">
-            <div className="inline-block w-8 h-8 border-3 border-[#E63946] border-t-transparent rounded-full animate-spin mb-3" />
-            <p className="text-xs text-[#6C757D] font-medium font-gotham">
-              Cargando catálogo oficial de JG Store...
-            </p>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+            <div className="h-7 w-52 rounded-lg bg-muted/50 animate-pulse" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <div
+                  key={i}
+                  className="rounded-2xl border border-border/60 bg-card/60 p-3 space-y-3 animate-pulse"
+                >
+                  <div className="aspect-square rounded-xl bg-muted/50" />
+                  <div className="h-3 w-1/2 rounded bg-muted/50" />
+                  <div className="h-4 w-4/5 rounded bg-muted/60" />
+                  <div className="h-9 w-full rounded-xl bg-muted/50" />
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
           <>
