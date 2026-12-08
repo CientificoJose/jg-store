@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
+import { useUser, SignOutButton } from '@clerk/nextjs';
 import { Logo } from '@/components/brand/logo';
 import { Icons } from '@/components/icons';
 import { useCartStore } from '@/hooks/use-cart-store';
@@ -30,6 +31,7 @@ export function StoreHeader({
   selectedSubcategory = 'all',
   onResetHome
 }: StoreHeaderProps) {
+  const { isSignedIn, user } = useUser();
   const { setOpen, getSummary, wholesaleMode, toggleWholesaleMode } = useCartStore();
   const showWholesaleHeaderToggle = useStoreConfigStore(
     (s) => s.landing?.showWholesaleHeaderToggle ?? false
@@ -411,6 +413,37 @@ export function StoreHeader({
                 <Icons.tags className="w-3.5 h-3.5" />
                 <span>{wholesaleMode ? 'Mayorista' : 'Detal'}</span>
               </button>
+            )}
+
+            {/* Botón Iniciar Sesión / Usuario */}
+            {mounted && (
+              isSignedIn ? (
+                <div className="flex items-center gap-1.5">
+                  <span className="hidden lg:inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-border bg-card text-xs font-semibold text-foreground">
+                    <Icons.user className="w-3.5 h-3.5 text-[#E63946]" />
+                    <span className="max-w-[110px] truncate">
+                      {user?.firstName || user?.username || 'Mi Cuenta'}
+                    </span>
+                  </span>
+                  <SignOutButton>
+                    <button
+                      type="button"
+                      title="Cerrar sesión"
+                      className="h-10 px-2.5 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-[#6C757D] hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      Salir
+                    </button>
+                  </SignOutButton>
+                </div>
+              ) : (
+                <Link
+                  href="/sign-in"
+                  className="h-10 px-3 rounded-xl border border-[#E63946]/40 bg-[#E63946]/10 hover:bg-[#E63946] text-[#E63946] hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <Icons.user className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Iniciar sesión</span>
+                </Link>
+              )
             )}
 
             {/* Botón Mis Favoritos */}

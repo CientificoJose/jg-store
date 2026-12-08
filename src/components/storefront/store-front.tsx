@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import { useUser } from '@clerk/nextjs';
 import { StoreProduct, ProductSortOption } from '@/types/store';
 import { fetchStoreProductsWithMeta } from '@/lib/store-service';
 import { SearchMatchMetadata } from '@/lib/search-engine';
@@ -16,6 +18,8 @@ import { HorizontalProductRow } from './horizontal-product-row';
 import { ProductGrid } from './product-grid';
 import { ProductCard } from './product-card';
 import { WeeklyFeaturedSpotlight } from './weekly-featured-spotlight';
+import { CustomerProfileModal } from './customer-profile-modal';
+import { SessionActivityTracker } from '@/components/layout/session-activity-tracker';
 import { pickWeeklyHomeShowcase } from '@/lib/weekly-selection';
 import { CartDrawer } from './cart-drawer';
 import { OrderSuccessModal } from './order-success-modal';
@@ -31,6 +35,7 @@ const handleExploreCatalog = () => {
 };
 
 export function StoreFront() {
+  const { isLoaded: isAuthLoaded, isSignedIn } = useUser();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -292,7 +297,42 @@ export function StoreFront() {
 
       {/* Cuadrícula Principal de Productos */}
       <main id="catalogo-productos" className="flex-1">
-        {isLoading ? (
+        {isAuthLoaded && !isSignedIn && isFilteredView ? (
+          <section className="max-w-3xl mx-auto px-4 py-14 text-center space-y-4">
+            <div className="p-8 rounded-3xl border border-[#E63946]/30 bg-card shadow-xl space-y-4">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E63946]/10 text-[#E63946] text-xs font-bold">
+                Acceso exclusivo para clientes registrados
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-bebas tracking-wide text-foreground">
+                Inicia sesión para ver todo el catálogo
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
+                Registrate gratis o inicia sesión con tu cuenta para buscar, explorar todas las categorías y ver los más de 1.800 productos disponibles.
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/sign-in"
+                  className="px-6 py-3 rounded-xl bg-[#E63946] hover:bg-[#d62839] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-[#E63946]/30 transition-all"
+                >
+                  Iniciar sesión
+                </Link>
+                <Link
+                  href="/sign-up"
+                  className="px-6 py-3 rounded-xl border border-border bg-background hover:bg-muted text-foreground font-semibold text-xs sm:text-sm transition-all"
+                >
+                  Crear cuenta
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleResetHome}
+                  className="px-4 py-3 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  Volver a la portada
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : isLoading ? (
           <div className="max-w-7xl mx-auto px-4 py-16 text-center">
             <div className="inline-block w-8 h-8 border-3 border-[#E63946] border-t-transparent rounded-full animate-spin mb-3" />
             <p className="text-xs text-[#6C757D] font-medium font-gotham">
@@ -354,8 +394,31 @@ export function StoreFront() {
                   ))}
                 </div>
 
-                {/* Botón Ver más / Mostrar menos */}
-                {(weeklyShowcase.hasMoreBottom || bottomVisibleCount > 5) && (
+                {/* Botón Ver más / Mostrar menos (bloqueado si no inició sesión) */}
+                {isAuthLoaded && !isSignedIn ? (
+                  <div className="mt-8 p-6 rounded-2xl border border-[#E63946]/30 bg-card/80 text-center space-y-3">
+                    <p className="text-sm font-bold text-foreground">
+                      ¿Quieres ver todos los productos del catálogo?
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Inicia sesión o crea tu cuenta para desbloquear el catálogo completo.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                      <Link
+                        href="/sign-in"
+                        className="px-6 py-2.5 rounded-xl bg-[#E63946] hover:bg-[#d62839] text-white font-semibold text-xs sm:text-sm shadow-md shadow-[#E63946]/25 transition-all"
+                      >
+                        Iniciar sesión para ver más
+                      </Link>
+                      <Link
+                        href="/sign-up"
+                        className="px-5 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground font-semibold text-xs sm:text-sm transition-all"
+                      >
+                        Crear cuenta
+                      </Link>
+                    </div>
+                  </div>
+                ) : (weeklyShowcase.hasMoreBottom || bottomVisibleCount > 5) && (
                   <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
                     {weeklyShowcase.hasMoreBottom && (
                       <button
@@ -386,6 +449,10 @@ export function StoreFront() {
           </>
         )}
       </main>
+
+      {/* Registro de sesión de cliente en Bitácora y Modal de Perfil */}
+      <SessionActivityTracker />
+      <CustomerProfileModal />
 
       {/* Modal de Vista Rápida */}
       <ProductQuickView
