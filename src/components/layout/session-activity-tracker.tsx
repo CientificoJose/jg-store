@@ -20,14 +20,17 @@ export function SessionActivityTracker() {
     const email = user.primaryEmailAddress?.emailAddress || '';
     const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
     const actor = fullName && email ? `${fullName} (${email})` : fullName || email || user.id;
+    const isDashboard = window.location.pathname.startsWith('/dashboard');
 
     fetch('/api/activity-logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         section: 'access_auth',
-        action: 'dashboard_login',
-        title: `Inicio de sesión en el panel administrativo`,
+        action: isDashboard ? 'dashboard_login' : 'customer_login',
+        title: isDashboard
+          ? 'Inicio de sesión en el panel administrativo'
+          : 'Inicio de sesión de cliente en la tienda',
         actor,
         details: {
           user_id: user.id,
