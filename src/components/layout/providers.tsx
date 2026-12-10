@@ -3,6 +3,7 @@ import { ClerkProvider } from '@clerk/nextjs';
 import React from 'react';
 import { ActiveThemeProvider } from '../themes/active-theme';
 import QueryProvider from './query-provider';
+import { TabSessionGuard } from './tab-session-guard';
 
 export default function Providers({
   activeThemeValue,
@@ -23,6 +24,7 @@ export default function Providers({
           signUpUrl='/admin'
           signInFallbackRedirectUrl='/dashboard/overview'
           signUpFallbackRedirectUrl='/dashboard/overview'
+          taskUrls={{ 'choose-organization': '/' }}
           appearance={{
             variables: {
               colorPrimary: 'var(--primary)',
@@ -35,7 +37,10 @@ export default function Providers({
             }
           }}
         >
-          <QueryProvider>{children}</QueryProvider>
+          <QueryProvider>
+            <TabSessionGuard />
+            {children}
+          </QueryProvider>
         </ClerkProvider>
       </ActiveThemeProvider>
     </>

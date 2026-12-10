@@ -27,7 +27,7 @@ export function AdminSignInView() {
 
   const handleEnterDashboard = () => {
     if (typeof document !== 'undefined') {
-      document.cookie = 'jg_admin_verified=true; path=/; max-age=86400; SameSite=Lax';
+      document.cookie = 'jg_admin_verified=true; path=/; SameSite=Lax';
     }
     window.location.href = '/dashboard/overview';
   };
@@ -36,7 +36,7 @@ export function AdminSignInView() {
   useEffect(() => {
     if (isLoaded && isSignedIn && isApprovedAdmin) {
       if (typeof document !== 'undefined') {
-        document.cookie = 'jg_admin_verified=true; path=/; max-age=86400; SameSite=Lax';
+        document.cookie = 'jg_admin_verified=true; path=/; SameSite=Lax';
       }
       const timer = setTimeout(() => {
         window.location.href = '/dashboard/overview';

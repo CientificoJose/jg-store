@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { SignIn as ClerkSignInForm, useUser } from '@clerk/nextjs';
-import { useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { InteractiveGridPattern } from './interactive-grid';
 import { BrandLogo } from '@/components/brand/logo';
@@ -12,15 +12,19 @@ import { BrandLogo } from '@/components/brand/logo';
 export default function SignInViewPage() {
   const [mounted, setMounted] = useState(false);
   const { isLoaded, isSignedIn } = useUser();
-  const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
-    if (isLoaded && isSignedIn) {
-      router.replace('/');
+    if (pathname?.includes('/tasks')) {
+      window.location.replace('/');
+      return;
     }
-  }, [isLoaded, isSignedIn, router]);
+    if (isLoaded && isSignedIn) {
+      window.location.replace('/');
+    }
+  }, [isLoaded, isSignedIn, pathname]);
   return (
     <div className='relative flex min-h-screen flex-col items-center justify-center overflow-hidden md:grid lg:max-w-none lg:grid-cols-2 lg:px-0'>
       <Link

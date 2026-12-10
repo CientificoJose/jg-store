@@ -6,6 +6,14 @@ const isProtectedRoute = createRouteMatcher([
 ]);
 
 export const proxy = clerkMiddleware(async (auth, req) => {
+  // 0. Evitar que Clerk redirija a tareas de organización (/sign-in/tasks/... o /sign-up/tasks/...)
+  if (
+    req.nextUrl.pathname.startsWith('/sign-in/tasks') ||
+    req.nextUrl.pathname.startsWith('/sign-up/tasks')
+  ) {
+    return Response.redirect(new URL('/', req.url));
+  }
+
   // 1. Verificación por cookie de administrador verificado en Clerk
   const isVerified = req.cookies.get('jg_admin_verified')?.value === 'true';
   if (isVerified) {
