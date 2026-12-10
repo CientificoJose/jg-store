@@ -10,6 +10,7 @@ import { productKeys } from '../api/queries';
 import { toast } from 'sonner';
 import { CatalogResetDialog } from '@/components/catalog-reset-dialog';
 import { CategoryFormModal } from '@/features/categories/components/category-form-modal';
+import { BulkAiImagesDialog } from './bulk-ai-images-dialog';
 
 
 interface ProductCommandBarProps {
@@ -478,6 +479,17 @@ export function ProductCommandBar({ totalProducts }: ProductCommandBarProps) {
 
         {/* Lado Derecho: Botón de Acción Dinámico + Reset */}
         <div className='flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap sm:flex-nowrap'>
+          {/* Generador masivo de imágenes IA oculto temporalmente hasta habilitar GEMINI_API_KEY */}
+          {false && (
+            <BulkAiImagesDialog
+              scopeLabel={activeScopeInfo.label}
+              category={params.category}
+              subcategory={params.subcategory}
+              subSubcategory={params.sub_subcategory}
+              search={params.name}
+            />
+          )}
+
           {/* Botón para Crear / Gestionar Categorías con imagen */}
           <button
             type='button'

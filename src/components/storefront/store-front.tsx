@@ -20,7 +20,7 @@ import { ProductCard } from './product-card';
 import { WeeklyFeaturedSpotlight } from './weekly-featured-spotlight';
 import { CustomerProfileModal } from './customer-profile-modal';
 import { SessionActivityTracker } from '@/components/layout/session-activity-tracker';
-import { pickWeeklyHomeShowcase } from '@/lib/weekly-selection';
+import { pickWeeklyHomeShowcase, seededShuffle } from '@/lib/weekly-selection';
 import { CartDrawer } from './cart-drawer';
 import { OrderSuccessModal } from './order-success-modal';
 import { ProductQuickView } from './product-quick-view';
@@ -44,6 +44,11 @@ export function StoreFront() {
   const [quickViewProduct, setQuickViewProduct] = useState<StoreProduct | null>(null);
   const [bottomVisibleCount, setBottomVisibleCount] = useState<number>(5);
   const [showAuthPromptModal, setShowAuthPromptModal] = useState<boolean>(false);
+  const [rotationSeed, setRotationSeed] = useState<number>(0);
+
+  useEffect(() => {
+    setRotationSeed(Math.floor(Math.random() * 1_000_000_000) + 1);
+  }, []);
 
   const { favoriteIds, showOnlyFavorites, setShowOnlyFavorites } = useFavoritesStore();
 
@@ -179,7 +184,9 @@ export function StoreFront() {
   const getRowProducts = (row: (typeof landing.productRows)[0]) => {
     if (row.type === 'trending') {
       const featured = products.filter((p) => p.featured);
-      return featured.length > 0 ? featured.slice(0, row.limit) : products.slice(0, row.limit);
+      const pool = featured.length > 0 ? featured : products;
+      const rotated = rotationSeed > 0 ? seededShuffle(pool, rotationSeed) : pool;
+      return rotated.slice(0, row.limit);
     }
     if (row.type === 'wholesale') {
       const wholesale = products.filter(
@@ -210,8 +217,8 @@ export function StoreFront() {
         remainingCount: 0
       };
     }
-    return pickWeeklyHomeShowcase(products, bottomVisibleCount);
-  }, [products, isCuratedHome, bottomVisibleCount]);
+    return pickWeeklyHomeShowcase(products, bottomVisibleCount, rotationSeed);
+  }, [products, isCuratedHome, bottomVisibleCount, rotationSeed]);
 
   const handleResetHome = () => {
     setSelectedCategory('all');
@@ -385,13 +392,20 @@ export function StoreFront() {
                     <h2 className="text-2xl sm:text-3xl font-bebas tracking-wide text-foreground flex items-center gap-2.5 flex-wrap">
                       <span>Esto te puede interesar</span>
                       <span className="text-xs font-gotham font-semibold px-2.5 py-0.5 rounded-full bg-[#D4A017]/15 text-[#D4A017] border border-[#D4A017]/30">
-                        Lo destacado de la semana
+                        Tendencias al azar
                       </span>
                     </h2>
                     <p className="text-xs text-[#6C757D] mt-0.5">
-                      Selección variada de categorías actualizada automáticamente cada semana.
+                      Selección variada de productos en tendencia que rota automáticamente en cada visita.
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setRotationSeed(Math.floor(Math.random() * 1_000_000_000) + 1)}
+                    className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-all cursor-pointer shrink-0"
+                  >
+                    <span>↻ Rotar tendencias</span>
+                  </button>
                 </div>
 
                 <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">

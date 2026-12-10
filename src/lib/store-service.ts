@@ -401,31 +401,35 @@ export async function updateStoreProduct(
   data: Partial<StoreProduct>
 ): Promise<StoreProduct | null> {
   const index = localCatalog.findIndex((p) => p.id === id || p.sku === id);
-  if (index === -1) return null;
   invalidateCatalogCache();
 
+  const existing = index !== -1 ? localCatalog[index] : null;
   const safeStock =
     data.stock !== undefined
       ? Math.max(0, Math.round(Number(data.stock)))
-      : localCatalog[index].stock;
+      : (existing?.stock ?? 0);
 
-  localCatalog[index] = {
-    ...localCatalog[index],
-    ...data,
-    stock: safeStock,
-    retail_price:
-      data.retail_price !== undefined
-        ? Number(data.retail_price)
-        : localCatalog[index].retail_price,
-    wholesale_price:
-      data.wholesale_price !== undefined
-        ? Number(data.wholesale_price)
-        : localCatalog[index].wholesale_price,
-    min_wholesale_qty:
-      data.min_wholesale_qty !== undefined
-        ? Number(data.min_wholesale_qty)
-        : localCatalog[index].min_wholesale_qty
-  };
+  if (index !== -1 && existing) {
+    localCatalog[index] = {
+      ...existing,
+      ...data,
+      stock: safeStock,
+      retail_price:
+        data.retail_price !== undefined
+          ? Number(data.retail_price)
+          : existing.retail_price,
+      wholesale_price:
+        data.wholesale_price !== undefined
+          ? Number(data.wholesale_price)
+          : existing.wholesale_price,
+      min_wholesale_qty:
+        data.min_wholesale_qty !== undefined
+          ? Number(data.min_wholesale_qty)
+          : existing.min_wholesale_qty
+    };
+  }
+
+  let remoteUpdated: StoreProduct | null = null;
 
   if (SUPABASE_URL && (SUPABASE_SERVICE_KEY || SUPABASE_ANON_KEY)) {
     const authKey = SUPABASE_SERVICE_KEY || SUPABASE_ANON_KEY;
@@ -434,22 +438,33 @@ export async function updateStoreProduct(
         ...data,
         ...(data.stock !== undefined && { stock: safeStock })
       };
-      await fetch(`${SUPABASE_URL}/rest/v1/products?id=eq.${id}`, {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/products?id=eq.${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: {
           apikey: authKey,
           Authorization: `Bearer ${authKey}`,
           'Content-Type': 'application/json',
-          Prefer: 'return=minimal'
+          Prefer: 'return=representation'
         },
         body: JSON.stringify(patchData)
       });
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows[0]) {
+          remoteUpdated = rows[0] as StoreProduct;
+          if (index === -1) {
+            localCatalog.push(remoteUpdated);
+          } else {
+            localCatalog[index] = remoteUpdated;
+          }
+        }
+      }
     } catch {
       // Silencioso
     }
   }
 
-  return localCatalog[index];
+  return (index !== -1 ? localCatalog[index] : null) || remoteUpdated;
 }
 
 export async function deleteStoreProduct(id: string): Promise<boolean> {

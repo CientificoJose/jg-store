@@ -20,6 +20,7 @@ import { createProductMutation, updateProductMutation } from '../api/mutations';
 import type { Product } from '../api/types';
 import Image from 'next/image';
 import { useState } from 'react';
+import { ProductGalleryManager } from './product-gallery-manager';
 
 export default function ProductForm({
   initialData,
@@ -34,6 +35,14 @@ export default function ProductForm({
     initialData?.photo_url ||
       'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80'
   );
+  const initialGallery = (() => {
+    const list = [
+      initialData?.photo_url,
+      ...(Array.isArray(initialData?.images) ? initialData.images : [])
+    ].filter((u): u is string => Boolean(u && u.trim()));
+    return Array.from(new Set(list));
+  })();
+  const [galleryImages, setGalleryImages] = useState<string[]>(initialGallery);
 
   const createMutation = useMutation({
     ...createProductMutation,
@@ -89,7 +98,8 @@ export default function ProductForm({
         min_wholesale_qty: Number(value.min_wholesale_qty || 6),
         stock: Number(value.stock || 0),
         unit: value.unit || 'unidad',
-        photo_url: value.photo_url,
+        photo_url: galleryImages[0] || value.photo_url,
+        images: galleryImages.length > 0 ? galleryImages : [value.photo_url],
         description: value.description,
         price: Number(value.retail_price)
       };
@@ -324,37 +334,52 @@ export default function ProductForm({
               </div>
             </div>
 
-            {/* Renglón 4: Imagen URL y Vista Previa */}
-            <div className='grid grid-cols-1 md:grid-cols-4 gap-4 items-center'>
-              <div className='md:col-span-3'>
-                <form.AppField
-                  name='photo_url'
-                  children={(field) => (
-                    <field.TextField
-                      label='URL de la Imagen (HD)'
-                      required
-                      placeholder='https://...'
-                    />
-                  )}
-                />
-              </div>
-
-              <div className='flex flex-col items-center justify-center p-2 rounded-xl border border-border bg-card'>
-                <span className='text-[10px] text-[#6C757D] font-bold mb-1 uppercase'>Vista Previa</span>
-                <div className='relative w-16 h-16 rounded-lg overflow-hidden border border-border/80 bg-muted/30'>
-                  <Image
-                    src={previewUrl}
-                    alt='Vista previa'
-                    fill
-                    className='object-cover'
-                    onError={() =>
-                      setPreviewUrl(
-                        'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80'
-                      )
-                    }
+            {/* Renglón 4: Imagen URL, Vista Previa y Gestor de Galería IA */}
+            <div className='space-y-4'>
+              <div className='grid grid-cols-1 md:grid-cols-4 gap-4 items-center'>
+                <div className='md:col-span-3'>
+                  <form.AppField
+                    name='photo_url'
+                    children={(field) => (
+                      <field.TextField
+                        label='URL de la Imagen Principal (HD)'
+                        required
+                        placeholder='https://...'
+                      />
+                    )}
                   />
                 </div>
+
+                <div className='flex flex-col items-center justify-center p-2 rounded-xl border border-border bg-card'>
+                  <span className='text-[10px] text-[#6C757D] font-bold mb-1 uppercase'>Vista Previa</span>
+                  <div className='relative w-16 h-16 rounded-lg overflow-hidden border border-border/80 bg-muted/30'>
+                    <Image
+                      src={galleryImages[0] || previewUrl}
+                      alt='Vista previa'
+                      fill
+                      className='object-cover'
+                      onError={() =>
+                        setPreviewUrl(
+                          'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80'
+                        )
+                      }
+                    />
+                  </div>
+                </div>
               </div>
+
+              <ProductGalleryManager
+                productId={initialData?.id}
+                productName={initialData?.name || 'Producto JG Store'}
+                images={galleryImages}
+                onChange={(nextImages) => {
+                  setGalleryImages(nextImages);
+                  if (nextImages[0]) {
+                    form.setFieldValue('photo_url', nextImages[0]);
+                    setPreviewUrl(nextImages[0]);
+                  }
+                }}
+              />
             </div>
 
             {/* Renglón 5: Descripción */}

@@ -131,6 +131,7 @@ export async function createProduct(data: ProductMutationPayload) {
     image_url:
       data.photo_url ||
       'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80',
+    ...(Array.isArray(data.images) ? { images: data.images } : {}),
     featured: false,
     is_seasonal: false,
     tags: []
@@ -164,7 +165,8 @@ export async function updateProduct(id: string | number, data: ProductMutationPa
     min_wholesale_qty: Number(data.min_wholesale_qty || 6),
     stock: Math.max(0, Math.round(Number(data.stock ?? 0))),
     unit: data.unit || 'unidad',
-    image_url: data.photo_url
+    image_url: data.photo_url,
+    ...(Array.isArray(data.images) ? { images: data.images } : {})
   });
 
   return {

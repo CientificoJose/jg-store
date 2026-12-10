@@ -26,7 +26,7 @@ function createSeededRng(seed: number): () => number {
   };
 }
 
-function seededShuffle<T>(items: T[], seed: number): T[] {
+export function seededShuffle<T>(items: T[], seed: number): T[] {
   const arr = [...items];
   const rng = createSeededRng(seed);
   for (let i = arr.length - 1; i > 0; i--) {
@@ -53,7 +53,8 @@ export interface WeeklyHomeShowcase {
  */
 export function pickWeeklyHomeShowcase(
   products: StoreProduct[],
-  bottomLimit: number = 5
+  bottomLimit: number = 5,
+  seedOverride?: number
 ): WeeklyHomeShowcase {
   if (!products || products.length === 0) {
     return {
@@ -65,7 +66,7 @@ export function pickWeeklyHomeShowcase(
     };
   }
 
-  const seed = getISOWeekSeed();
+  const seed = seedOverride && seedOverride > 0 ? seedOverride : getISOWeekSeed();
 
   // Filtrar productos válidos (con stock e imagen real)
   const validPool = products.filter(

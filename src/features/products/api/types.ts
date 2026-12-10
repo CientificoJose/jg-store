@@ -80,6 +80,7 @@ export type ProductMutationPayload = {
   stock: number;
   unit?: string;
   photo_url: string;
+  images?: string[];
   description: string;
   price?: number;
 };
