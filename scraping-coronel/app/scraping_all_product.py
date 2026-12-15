@@ -49,23 +49,6 @@ def scraping_all_product(driver):
     categoria = None
     db_path = None
     page_number = 1
-
-    # Activar modo ultra-liviano en Chrome durante la extracción:
-    # Bloquea la descarga/decodificación de píxeles de imágenes en el renderer de Chrome
-    # (el DOM conserva 100% de las URLs src/data-src para que Python las suba a Supabase).
-    # Esto reduce ~85% el consumo de RAM y evita "tab crashed" en categorías grandes.
-    try:
-        driver.execute_cdp_cmd("Network.enable", {})
-        driver.execute_cdp_cmd("Network.setBlockedURLs", {
-            "urls": [
-                "*.jpg", "*.jpeg", "*.png", "*.webp", "*.gif", "*.svg",
-                "*.JPG", "*.JPEG", "*.PNG", "*.WEBP", "*.GIF",
-                "*imgcoronel*"
-            ]
-        })
-        print(Fore.CYAN + "⚡ [MEMORIA] Modo liviano activado (imágenes bloqueadas en Chrome renderer; URLs intactas en DOM)." + Fore.RESET, flush=True)
-    except Exception:
-        pass
     
     while True:
         print(Fore.YELLOW + f"\nProcesando página {page_number}..." + Fore.RESET, flush=True)
@@ -184,12 +167,6 @@ def scraping_all_product(driver):
             print(Fore.YELLOW + "Terminando scraping por seguridad" + Fore.RESET)
             break
             
-    # Restaurar carga normal de recursos en Chrome al terminar
-    try:
-        driver.execute_cdp_cmd("Network.setBlockedURLs", {"urls": []})
-    except Exception:
-        pass
-
     print(Fore.GREEN + f"\nSCRAPING COMPLETADO - {len(all_products)} productos recolectados en total" + Fore.RESET)
     # Ordenar los productos por código (de mayor a menor) antes de retornar
     all_products.sort(key=lambda x: x['codigo'], reverse=True)
