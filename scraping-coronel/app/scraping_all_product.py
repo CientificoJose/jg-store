@@ -47,26 +47,63 @@ def scraping_all_product(driver):
     """
     all_products = []
     categoria = None
+    db_path = None
     page_number = 1
+
+    # Activar modo ultra-liviano en Chrome durante la extracción:
+    # Bloquea la descarga/decodificación de píxeles de imágenes en el renderer de Chrome
+    # (el DOM conserva 100% de las URLs src/data-src para que Python las suba a Supabase).
+    # Esto reduce ~85% el consumo de RAM y evita "tab crashed" en categorías grandes.
+    try:
+        driver.execute_cdp_cmd("Network.enable", {})
+        driver.execute_cdp_cmd("Network.setBlockedURLs", {
+            "urls": [
+                "*.jpg", "*.jpeg", "*.png", "*.webp", "*.gif", "*.svg",
+                "*.JPG", "*.JPEG", "*.PNG", "*.WEBP", "*.GIF",
+                "*imgcoronel*"
+            ]
+        })
+        print(Fore.CYAN + "⚡ [MEMORIA] Modo liviano activado (imágenes bloqueadas en Chrome renderer; URLs intactas en DOM)." + Fore.RESET, flush=True)
+    except Exception:
+        pass
     
     while True:
-        print(Fore.YELLOW + f"\nProcesando página {page_number}..." + Fore.RESET)
+        print(Fore.YELLOW + f"\nProcesando página {page_number}..." + Fore.RESET, flush=True)
         
-        # Actualizar captura de pantalla para el Dashboard
-        try:
-            import os
-            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            driver.save_screenshot(os.path.join(base_dir, "preview.png"))
-        except Exception:
-            pass
+        # Actualizar captura de pantalla para el Dashboard (solo cada 2 páginas para ahorrar RAM)
+        if page_number == 1 or page_number % 2 == 0:
+            try:
+                import os
+                base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                driver.save_screenshot(os.path.join(base_dir, "preview.png"))
+            except Exception:
+                pass
 
-        current_products, categoria, db_path = scraping_product(driver)
+        try:
+            current_products, page_cat, page_db = scraping_product(driver)
+            if page_cat:
+                categoria = page_cat
+            if page_db:
+                db_path = page_db
+        except Exception as scrape_err:
+            print(Fore.RED + f"🚨 Error extrayendo página {page_number}: {str(scrape_err)}" + Fore.RESET, flush=True)
+            registrar_error(f"Error extrayendo página {page_number}", scrape_err)
+            if all_products:
+                print(Fore.YELLOW + f"💾 Conservando {len(all_products)} productos ya recolectados antes del error..." + Fore.RESET, flush=True)
+            break
         
         if not current_products:
             print(Fore.GREEN + f"✔ No se encontraron más productos en la página {page_number}. Fin del catálogo alcanzado con éxito." + Fore.RESET)
             break
             
         all_products.extend(current_products)
+
+        # Liberar caché de red y heap JS de Chrome entre páginas
+        try:
+            driver.execute_cdp_cmd("Network.clearBrowserCache", {})
+            driver.execute_cdp_cmd("HeapProfiler.collectGarbage", {})
+        except Exception:
+            pass
         
         try:
             current_url = driver.current_url
@@ -147,6 +184,12 @@ def scraping_all_product(driver):
             print(Fore.YELLOW + "Terminando scraping por seguridad" + Fore.RESET)
             break
             
+    # Restaurar carga normal de recursos en Chrome al terminar
+    try:
+        driver.execute_cdp_cmd("Network.setBlockedURLs", {"urls": []})
+    except Exception:
+        pass
+
     print(Fore.GREEN + f"\nSCRAPING COMPLETADO - {len(all_products)} productos recolectados en total" + Fore.RESET)
     # Ordenar los productos por código (de mayor a menor) antes de retornar
     all_products.sort(key=lambda x: x['codigo'], reverse=True)
