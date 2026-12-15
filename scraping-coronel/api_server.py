@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import signal
 import sqlite3
 import asyncio
 import subprocess
@@ -155,6 +156,32 @@ def get_preview():
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"}
     )
 
+def _cleanup_zombie_browsers():
+    """Elimina procesos huérfanos de Chrome y ChromeDriver en Linux para liberar RAM entre corridas."""
+    if os.name != "posix":
+        return
+    killed = 0
+    try:
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
+            pid = int(entry)
+            if pid == os.getpid():
+                continue
+            try:
+                with open(f"/proc/{pid}/cmdline", "rb") as f:
+                    cmdline = f.read().decode("utf-8", errors="ignore").lower()
+                if any(k in cmdline for k in ("chromedriver", "/chrome/chrome", "google-chrome")):
+                    os.kill(pid, signal.SIGKILL)
+                    killed += 1
+            except Exception:
+                continue
+    except Exception:
+        pass
+    if killed > 0:
+        state.add_log(f"🧹 [SISTEMA CLOUD] Liberada memoria: {killed} proceso(s) residual(es) de Chrome eliminados.")
+
+
 def monitor_process(proc: subprocess.Popen):
     try:
         for line in iter(proc.stdout.readline, ''):
@@ -191,6 +218,7 @@ def monitor_process(proc: subprocess.Popen):
         state.set_status("FAILED")
     finally:
         state.process = None
+        _cleanup_zombie_browsers()
 
 @app.post("/api/start")
 def start_scraper(req: StartScraperRequest, background_tasks: BackgroundTasks):
@@ -248,18 +276,22 @@ def start_scraper(req: StartScraperRequest, background_tasks: BackgroundTasks):
 
     state.logs.clear()
     state.set_status("STARTING")
+    _cleanup_zombie_browsers()
     state.add_log(f"🚀 [SISTEMA CLOUD] Entorno listo en display {env.get('DISPLAY')}...")
     state.add_log(log_msg)
 
-    proc = subprocess.Popen(
-        cmd,
-        cwd=BASE_DIR,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        bufsize=1
-    )
+    popen_kwargs: Dict[str, Any] = {
+        "cwd": BASE_DIR,
+        "env": env,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.STDOUT,
+        "text": True,
+        "bufsize": 1,
+    }
+    if os.name == "posix":
+        popen_kwargs["start_new_session"] = True
+
+    proc = subprocess.Popen(cmd, **popen_kwargs)
     state.process = proc
     state.set_status("LOGGING_IN")
 
@@ -287,10 +319,18 @@ def continue_scraping():
 @app.post("/api/stop")
 def stop_scraper():
     if not state.process or state.process.poll() is not None:
+        _cleanup_zombie_browsers()
         return {"success": True, "message": "No hay procesos activos."}
 
     try:
-        state.process.terminate()
+        if os.name == "posix":
+            try:
+                os.killpg(os.getpgid(state.process.pid), signal.SIGTERM)
+            except Exception:
+                state.process.terminate()
+        else:
+            state.process.terminate()
+        _cleanup_zombie_browsers()
         state.add_log("🛑 [SISTEMA] Solicitud de detención del proceso.")
         state.set_status("IDLE")
         return {"success": True, "message": "Proceso detenido."}

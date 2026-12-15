@@ -575,10 +575,17 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                     if inner_crumbs or inner_gallery:
                         print(Fore.MAGENTA + f"   🔍 [Detalle {code}] Breadcrumb: {' > '.join(inner_crumbs)} | Fotos: {len(galeria_urls)}" + Style.RESET_ALL)
                 except Exception as e:
+                    err_msg = str(e).lower()
+                    if "tab crashed" in err_msg or "invalid session" in err_msg or "disconnected" in err_msg:
+                        raise
                     pass
                 finally:
                     # 3. Regresar siempre a la grilla de productos si entramos al detalle o la URL cambió
-                    curr_url = driver.current_url.lower()
+                    curr_url = ""
+                    try:
+                        curr_url = driver.current_url.lower()
+                    except Exception:
+                        pass
                     if entrado_a_detalle or "articulo" in curr_url:
                         try:
                             driver.execute_script("window.history.back();")
@@ -597,6 +604,9 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                         except Exception:
                             time.sleep(0.5)
             except Exception as e:
+                err_msg = str(e).lower()
+                if "tab crashed" in err_msg or "invalid session" in err_msg or "disconnected" in err_msg:
+                    raise
                 try:
                     if "articulo" in driver.current_url.lower():
                         driver.execute_script("window.history.back();")
