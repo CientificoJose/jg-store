@@ -143,62 +143,176 @@ def descargar_lista_precios(driver, download_dir):
         print(Fore.RED + f"❌ Error descargando lista de precios: {str(e)}" + Fore.RESET)
         return False
 
+def _find_first_element(driver, locators, timeout=25, clickable=True):
+    """Intenta localizar el primer elemento disponible entre una lista de selectores de respaldo."""
+    end_time = time.time() + timeout
+    last_err = None
+    while time.time() < end_time:
+        for by, value in locators:
+            try:
+                elements = driver.find_elements(by, value)
+                for el in elements:
+                    if not el.is_displayed():
+                        continue
+                    if clickable and not el.is_enabled():
+                        continue
+                    return el
+            except Exception as err:
+                last_err = err
+        time.sleep(0.4)
+    raise TimeoutException(
+        f"Ningún selector coincidió tras {timeout}s: {[loc[1] for loc in locators]}"
+        + (f" ({last_err})" if last_err else "")
+    )
+
+
+def _save_login_diagnostic(driver, stage_label):
+    """Guarda captura en preview.png e imprime diagnóstico útil de la página actual."""
+    try:
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        driver.save_screenshot(os.path.join(base_dir, "preview.png"))
+    except Exception:
+        pass
+    try:
+        current_url = driver.current_url
+        title = driver.title
+        body_snippet = driver.execute_script(
+            "return (document.body && document.body.innerText ? document.body.innerText : '').replace(/\\s+/g, ' ').trim().slice(0, 260);"
+        )
+        print(
+            Fore.YELLOW
+            + f"🔎 Diagnóstico [{stage_label}] | URL: {current_url} | Título: {title} | Texto visible: {body_snippet}"
+            + Fore.RESET,
+            flush=True,
+        )
+    except Exception:
+        pass
+
+
 def login(driver, show_button=True):
     """
-    Versión optimizada del login para Coronel Mayotista que:
-    - Usa CUIT y password (no email)
-    - Reemplaza time.sleep() con esperas inteligentes
-    - Incluye verificación de login exitoso
+    Versión optimizada y resiliente del login para Coronel Mayorista que:
+    - Usa CUIT y password (con selectores de respaldo y reintento automático)
+    - Evita cuelgues en carga SPA y guarda diagnóstico + preview.png si falla
     - Descarga automáticamente la lista de precios
-    
-    Args:
-        driver: WebDriver instance
-        show_button: bool, opcional. Si es True muestra el botón flotante para continuar, si es False omite este paso
     """
     global button_clicked
     button_clicked = False
     try:
-        print(Fore.YELLOW + "\nIniciando proceso de login..." + Fore.RESET)
-        
-        # 1. Navegar a página de login
+        print(Fore.YELLOW + "\nIniciando proceso de login..." + Fore.RESET, flush=True)
+
+        if not CORONEL_CUIT or not CORONEL_PASSWORD:
+            print(
+                Fore.RED
+                + "❌ Credenciales faltantes: verifica CORONEL_CUIT y CORONEL_PASSWORD en el entorno."
+                + Fore.RESET,
+                flush=True,
+            )
+            return False
+
         login_url = 'https://coronelmayorista.com.ar/#/sign-in'
-        print(f"Navegando a {login_url}...", flush=True)
-        driver.get(login_url)
-        
-        wait = WebDriverWait(driver, 20)
-        
-        # 2. Ingresar CUIT
-        cuit_field = wait.until(EC.element_to_be_clickable(
-            (By.CSS_SELECTOR, 'input[formcontrolname="usuarioCuit"]')
-        ))
-        cuit_field.clear()
-        cuit_field.send_keys(CORONEL_CUIT)
-        
-        # 3. Ingresar contraseña
-        password_field = wait.until(EC.element_to_be_clickable(
-            (By.CSS_SELECTOR, 'input[formcontrolname="usuarioPassword"]')
-        ))
-        password_field.clear()
-        password_field.send_keys(CORONEL_PASSWORD)
-        
-        # 4. Click en Ingresar (scrolling al centro y click nativo con fallback)
-        login_button = wait.until(EC.presence_of_element_located(
-            (By.CSS_SELECTOR, 'button.btnIngresar')
-        ))
-        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", login_button)
-        time.sleep(0.5)
-        try:
-            login_button.click()
-        except Exception:
-            driver.execute_script("arguments[0].click();", login_button)
-        
-        # 5. Verificación positiva de login exitoso
-        wait.until(EC.url_contains('/#/home'))
-        
+        cuit_locators = [
+            (By.CSS_SELECTOR, 'input[formcontrolname="usuarioCuit"]'),
+            (By.CSS_SELECTOR, 'input[name*="cuit" i]'),
+            (By.CSS_SELECTOR, 'input[placeholder*="cuit" i]'),
+            (By.CSS_SELECTOR, 'input[type="text"]'),
+            (By.CSS_SELECTOR, 'input[type="email"]'),
+        ]
+        password_locators = [
+            (By.CSS_SELECTOR, 'input[formcontrolname="usuarioPassword"]'),
+            (By.CSS_SELECTOR, 'input[type="password"]'),
+        ]
+        submit_locators = [
+            (By.CSS_SELECTOR, 'button.btnIngresar'),
+            (By.CSS_SELECTOR, 'button[type="submit"]'),
+            (By.XPATH, "//button[contains(translate(normalize-space(.), 'INGRESAR', 'ingresar'), 'ingresar')]"),
+        ]
+
+        logged_in = False
+        last_error = None
+
+        for attempt in range(1, 3):
+            stage = f"intento {attempt}/2 - carga"
+            try:
+                print(f"[1/5] Navegando a {login_url} (intento {attempt}/2)...", flush=True)
+                try:
+                    driver.get(login_url)
+                except TimeoutException:
+                    print(
+                        Fore.YELLOW
+                        + "⚠️ La carga completa demoró más de 35s; deteniendo recursos pendientes para continuar..."
+                        + Fore.RESET,
+                        flush=True,
+                    )
+                    try:
+                        driver.execute_script("window.stop();")
+                    except Exception:
+                        pass
+
+                time.sleep(2)
+                _save_login_diagnostic(driver, f"post-carga intento {attempt}")
+
+                # Si ya estaba autenticado y redirigió al home
+                if '/#/home' in (driver.current_url or '').lower() or driver.find_elements(By.CSS_SELECTOR, 'li.nav-item.nav-usuario'):
+                    logged_in = True
+                    break
+
+                # 2. Ingresar CUIT
+                stage = "campo CUIT"
+                print("[2/5] Buscando campo CUIT...", flush=True)
+                cuit_field = _find_first_element(driver, cuit_locators, timeout=25, clickable=True)
+                cuit_field.clear()
+                cuit_field.send_keys(CORONEL_CUIT)
+
+                # 3. Ingresar contraseña
+                stage = "campo contraseña"
+                print("[3/5] Ingresando contraseña...", flush=True)
+                password_field = _find_first_element(driver, password_locators, timeout=15, clickable=True)
+                password_field.clear()
+                password_field.send_keys(CORONEL_PASSWORD)
+
+                # 4. Click en Ingresar
+                stage = "botón Ingresar"
+                print("[4/5] Haciendo click en Ingresar...", flush=True)
+                login_button = _find_first_element(driver, submit_locators, timeout=15, clickable=False)
+                driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", login_button)
+                time.sleep(0.5)
+                try:
+                    login_button.click()
+                except Exception:
+                    driver.execute_script("arguments[0].click();", login_button)
+
+                # 5. Verificación positiva de login exitoso
+                stage = "esperando /#/home"
+                print("[5/5] Verificando redirección a /#/home...", flush=True)
+                wait = WebDriverWait(driver, 25)
+                wait.until(
+                    lambda d: '/#/home' in (d.current_url or '').lower()
+                    or len(d.find_elements(By.CSS_SELECTOR, 'li.nav-item.nav-usuario')) > 0
+                )
+                logged_in = True
+                break
+            except Exception as err:
+                last_error = err
+                print(
+                    Fore.RED
+                    + f"⚠️ Fallo en login [{stage}] (intento {attempt}/2): {type(err).__name__} - {str(err)}"
+                    + Fore.RESET,
+                    flush=True,
+                )
+                _save_login_diagnostic(driver, f"fallo {stage}")
+                if attempt < 2:
+                    time.sleep(2)
+
+        if not logged_in:
+            raise last_error if last_error else TimeoutException("No se pudo completar el login tras 2 intentos.")
+
         # Verificar presencia del elemento de usuario
         try:
-            wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, 'li.nav-item.nav-usuario')))
-            print(Fore.GREEN + "✔ Login exitoso" + Fore.RESET)
+            WebDriverWait(driver, 15).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, 'li.nav-item.nav-usuario'))
+            )
+            print(Fore.GREEN + "✔ Login exitoso" + Fore.RESET, flush=True)
             
             # 6. Descargar lista de precios
             # Crear carpeta productos_coronel si no existe
