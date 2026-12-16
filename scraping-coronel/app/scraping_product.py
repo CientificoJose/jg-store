@@ -21,10 +21,28 @@ import urllib3
 # Desactivar advertencias de solicitud insegura para solicitudes sin verificación SSL
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-from concurrent.futures import ThreadPoolExecutor
-_img_executor = ThreadPoolExecutor(max_workers=2)
+from concurrent.futures import ThreadPoolExecutor, wait as futures_wait
+_img_executor = ThreadPoolExecutor(max_workers=6)
+_pending_img_futures = []
 
-SUPABASE_STORAGE_URL = os.getenv("NEXT_PUBLIC_SUPABASE_URL", "http://jg-store-bd.press-cloud.com")
+_raw_supa_url = os.getenv("NEXT_PUBLIC_SUPABASE_URL", "https://jg-store-bd.press-cloud.com")
+SUPABASE_STORAGE_URL = (
+    _raw_supa_url.replace("http://", "https://", 1)
+    if _raw_supa_url.startswith("http://") and "press-cloud.com" in _raw_supa_url
+    else _raw_supa_url
+)
+
+def esperar_subida_imagenes():
+    """Espera a que todas las imágenes encoladas terminen de subirse a Supabase Storage antes de finalizar."""
+    global _pending_img_futures
+    pending = [f for f in _pending_img_futures if not f.done()]
+    if not pending:
+        _pending_img_futures = []
+        return
+    print(Fore.CYAN + f"⏳ [IMÁGENES] Esperando subida de {len(pending)} imagen(es) pendiente(s) a Supabase Storage..." + Style.RESET_ALL, flush=True)
+    futures_wait(pending)
+    _pending_img_futures = []
+    print(Fore.GREEN + "✔ [IMÁGENES] Todas las imágenes terminaron de subirse a Supabase Storage." + Style.RESET_ALL, flush=True)
 SUPABASE_SERVICE_KEY = os.getenv(
     "SERVICE_ROLE_KEY",
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE3ODkwNTU2NzQsImV4cCI6MTg5MzQ1NjAwMCwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlzcyI6InN1cGFiYXNlIn0.P5JT7GeyL83BMSwCLkSCqIY9TIo2VGxv86tlYwXXZ2A"
@@ -379,7 +397,9 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                 v_img_url = f"{SUPABASE_STORAGE_URL}/storage/v1/object/public/products/{v_img_name}" if image_url else ""
                 if DOWNLOAD_IMAGES and image_url:
                     v_img_path = os.path.join(img_dir, v_img_name)
-                    _img_executor.submit(_descargar_imagen_async, image_url, v_img_path, v_img_name, scraping_product.db_path)
+                    _pending_img_futures.append(
+                        _img_executor.submit(_descargar_imagen_async, image_url, v_img_path, v_img_name, scraping_product.db_path)
+                    )
 
                 var_list = existing.get('variantes', [])
                 if clean_variant and not any(v.get('color') == clean_variant or v.get('variant_sku') == variant_sku for v in var_list):
@@ -649,11 +669,15 @@ def scraping_product(driver, max_retries=3, wait_time=10):
 
         # Descarga y subida asíncrona a Supabase Storage
         if DOWNLOAD_IMAGES and galeria_urls:
-            _img_executor.submit(_descargar_galeria_async, galeria_urls, code, img_dir, scraping_product.db_path)
+            _pending_img_futures.append(
+                _img_executor.submit(_descargar_galeria_async, galeria_urls, code, img_dir, scraping_product.db_path)
+            )
         elif DOWNLOAD_IMAGES and image_url:
             img_name = f"{code}.jpg"
             img_path = os.path.join(img_dir, img_name)
-            _img_executor.submit(_descargar_imagen_async, image_url, img_path, supabase_img_name, scraping_product.db_path)
+            _pending_img_futures.append(
+                _img_executor.submit(_descargar_imagen_async, image_url, img_path, supabase_img_name, scraping_product.db_path)
+            )
 
         # Código de barras
         codigo_barra = obtener_codigo_barra(code, scraping_product.db_path) if scraping_product.db_path else ""

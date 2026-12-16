@@ -157,9 +157,21 @@ export async function fetchStoreProductsWithMeta(
           min_wholesale_qty: Number(item.min_wholesale_qty || 6),
           stock: Number(item.stock || 0),
           image_url:
-            item.image_url ||
+            (item.image_url || '').replace('http://jg-store-bd.press-cloud.com', 'https://jg-store-bd.press-cloud.com') ||
             'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80',
-          images: Array.isArray(item.images) && item.images.length > 0 ? item.images : [item.image_url].filter(Boolean),
+          images:
+            Array.isArray(item.images) && item.images.length > 0
+              ? item.images.map((u: string) =>
+                  typeof u === 'string'
+                    ? u.replace('http://jg-store-bd.press-cloud.com', 'https://jg-store-bd.press-cloud.com')
+                    : u
+                )
+              : [
+                  (item.image_url || '').replace(
+                    'http://jg-store-bd.press-cloud.com',
+                    'https://jg-store-bd.press-cloud.com'
+                  )
+                ].filter(Boolean),
           has_variants: Boolean(item.has_variants || (Array.isArray(item.product_variants) && item.product_variants.length > 0)),
           product_variants: Array.isArray(item.product_variants) ? item.product_variants : [],
           unit: item.unit || 'unidad',

@@ -1,5 +1,5 @@
 from colorama import Fore, Style
-from .scraping_product import scraping_product
+from .scraping_product import scraping_product, esperar_subida_imagenes
 from app.core.logger import registrar_error
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -253,6 +253,12 @@ def scraping_all_product(driver):
             print(Fore.YELLOW + "Terminando scraping por seguridad" + Fore.RESET)
             break
             
+    # Asegurar que todas las imágenes en segundo plano terminen de subirse antes de consolidar
+    try:
+        esperar_subida_imagenes()
+    except Exception:
+        pass
+
     print(Fore.GREEN + f"\nSCRAPING COMPLETADO - {len(all_products)} productos recolectados en total" + Fore.RESET)
     # Ordenar los productos por código (de mayor a menor) antes de retornar
     all_products.sort(key=lambda x: x['codigo'], reverse=True)
