@@ -30,8 +30,8 @@ SUPABASE_SERVICE_KEY = os.getenv(
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE3ODkwNTU2NzQsImV4cCI6MTg5MzQ1NjAwMCwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlzcyI6InN1cGFiYXNlIn0.P5JT7GeyL83BMSwCLkSCqIY9TIo2VGxv86tlYwXXZ2A"
 )
 
-# Control para extracción en profundidad (entrar a app-articulo para breadcrumb y galería)
-DEEP_SCRAPE_PRODUCTS = os.getenv("DEEP_SCRAPE_PRODUCTS", "true").lower() in ["true", "1", "t", "s"]
+# Control para extracción en profundidad (desactivado por defecto para evitar memory leak / tab crashed de Angular app-articulo en Chrome 159)
+DEEP_SCRAPE_PRODUCTS = os.getenv("DEEP_SCRAPE_PRODUCTS", "false").lower() in ["true", "1", "t", "s"]
 
 def _subir_a_supabase_storage(content: bytes, filename: str) -> str:
     """Sube bytes de imagen directamente a Supabase Storage (bucket products)"""
