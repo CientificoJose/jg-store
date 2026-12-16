@@ -21,7 +21,12 @@ export function OverviewStatsCards() {
   useEffect(() => setMounted(true), []);
   const { data: productsData, isLoading: loadingProducts } = useQuery(productsQueryOptions({ limit: 100 }));
   const { data: ordersData, isLoading: loadingOrders } = useQuery(ordersQueryOptions({ limit: 100 }));
-  const { data: statsData, isLoading: loadingStats } = useQuery<{ success: boolean; total_products: number; total_stock: number }>({
+  const { data: statsData, isLoading: loadingStats } = useQuery<{
+    success: boolean;
+    total_products: number;
+    total_stock: number;
+    total_categories?: number;
+  }>({
     queryKey: ['products-overview-stats'],
     queryFn: async () => {
       const res = await fetch('/api/products/stats');
@@ -35,6 +40,7 @@ export function OverviewStatsCards() {
 
   const totalProducts = statsData?.total_products ?? productsData?.total_products ?? productsData?.products?.length ?? 0;
   const totalStockUnits = statsData?.total_stock ?? (productsData?.products?.reduce((acc, p) => acc + (p.stock || 0), 0) || 0);
+  const totalCategories = statsData?.total_categories ?? 0;
 
   const orders = ordersData?.orders || [];
   const { totalOrders, totalRevenue, wholesaleCount, retailCount } = useMemo(() => {
@@ -133,7 +139,9 @@ export function OverviewStatsCards() {
         <CardFooter className='flex-col items-start gap-1.5 text-xs text-muted-foreground'>
           <div className='line-clamp-1 flex items-center gap-1.5 font-medium text-foreground'>
             <Icons.store className='w-3.5 h-3.5 text-[#E63946]' />
-            <span>24 departamentos oficiales</span>
+            <span>
+              {totalCategories} {totalCategories === 1 ? 'departamento oficial' : 'departamentos oficiales'}
+            </span>
           </div>
           <div>Sincronizados con PostgreSQL Supabase</div>
         </CardFooter>

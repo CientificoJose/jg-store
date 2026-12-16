@@ -26,7 +26,7 @@ export async function GET() {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        query: `SELECT COUNT(*)::int as total_products, COALESCE(SUM(stock), 0)::int as total_stock FROM products;`
+        query: `SELECT COUNT(*)::int as total_products, COALESCE(SUM(stock), 0)::int as total_stock, (SELECT COUNT(*)::int FROM categories) as total_categories FROM products;`
       }),
       cache: 'no-store'
     });
@@ -37,7 +37,8 @@ export async function GET() {
         return NextResponse.json({
           success: true,
           total_products: Number(data[0].total_products || 0),
-          total_stock: Number(data[0].total_stock || 0)
+          total_stock: Number(data[0].total_stock || 0),
+          total_categories: Number(data[0].total_categories || 0)
         });
       }
     }
