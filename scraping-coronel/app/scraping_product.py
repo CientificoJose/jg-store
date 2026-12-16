@@ -577,6 +577,7 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                 except Exception as e:
                     err_msg = str(e).lower()
                     if "tab crashed" in err_msg or "invalid session" in err_msg or "disconnected" in err_msg:
+                        scraping_product.last_partial_products = list(products)
                         raise
                     pass
                 finally:

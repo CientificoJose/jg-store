@@ -31,6 +31,30 @@ def boton_esta_deshabilitado(btn):
     except Exception:
         return True
 
+def _reciclar_pestana(driver, target_url):
+    """Abre una pestaña limpia en target_url y cierra la anterior para liberar 100% de la RAM de Angular/Chrome."""
+    try:
+        old_handle = driver.current_window_handle
+        driver.switch_to.new_window('tab')
+        new_handle = driver.current_window_handle
+        for h in list(driver.window_handles):
+            if h != new_handle:
+                try:
+                    driver.switch_to.window(h)
+                    driver.close()
+                except Exception:
+                    pass
+        driver.switch_to.window(new_handle)
+        driver.get(target_url)
+        WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, ".col-art .card-product, .itemsBlock"))
+        )
+        time.sleep(1.0)
+        return True
+    except Exception:
+        return False
+
+
 def scraping_all_product(driver):
     """
     Extrae información de productos de TODAS las páginas disponibles con verificación robusta
@@ -49,6 +73,10 @@ def scraping_all_product(driver):
     
     while True:
         print(Fore.YELLOW + f"\nProcesando página {page_number}..." + Fore.RESET, flush=True)
+        try:
+            last_page_url = driver.current_url
+        except Exception:
+            last_page_url = None
         
         # Actualizar captura de pantalla para el Dashboard (solo cada 2 páginas para ahorrar RAM)
         if page_number == 1 or page_number % 2 == 0:
@@ -60,17 +88,34 @@ def scraping_all_product(driver):
                 pass
 
         try:
+            scraping_product.last_partial_products = []
             current_products, page_cat, page_db = scraping_product(driver)
             if page_cat:
                 categoria = page_cat
             if page_db:
                 db_path = page_db
         except Exception as scrape_err:
-            print(Fore.RED + f"🚨 Error extrayendo página {page_number}: {str(scrape_err)}" + Fore.RESET, flush=True)
-            registrar_error(f"Error extrayendo página {page_number}", scrape_err)
-            if all_products:
-                print(Fore.YELLOW + f"💾 Conservando {len(all_products)} productos ya recolectados antes del error..." + Fore.RESET, flush=True)
-            break
+            partial = getattr(scraping_product, "last_partial_products", []) or []
+            if partial:
+                all_products.extend(partial)
+                print(Fore.YELLOW + f"💾 Rescatados {len(partial)} productos parciales de la página {page_number} antes del error." + Fore.RESET, flush=True)
+
+            err_low = str(scrape_err).lower()
+            if ("tab crashed" in err_low or "invalid session" in err_low) and last_page_url:
+                print(Fore.CYAN + f"🔄 [AUTO-RECUPERACIÓN] Reiniciando pestaña de Chrome tras tab crashed en página {page_number}..." + Fore.RESET, flush=True)
+                if _reciclar_pestana(driver, last_page_url):
+                    print(Fore.GREEN + "✔ Pestaña recuperada; avanzando a la siguiente página..." + Fore.RESET, flush=True)
+                    current_products = partial
+                else:
+                    print(Fore.RED + f"🚨 No se pudo recuperar la pestaña en página {page_number}: {str(scrape_err)}" + Fore.RESET, flush=True)
+                    registrar_error(f"Error extrayendo página {page_number}", scrape_err)
+                    break
+            else:
+                print(Fore.RED + f"🚨 Error extrayendo página {page_number}: {str(scrape_err)}" + Fore.RESET, flush=True)
+                registrar_error(f"Error extrayendo página {page_number}", scrape_err)
+                if all_products:
+                    print(Fore.YELLOW + f"💾 Conservando {len(all_products)} productos ya recolectados antes del error..." + Fore.RESET, flush=True)
+                break
         
         if not current_products:
             print(Fore.GREEN + f"✔ No se encontraron más productos en la página {page_number}. Fin del catálogo alcanzado con éxito." + Fore.RESET)
@@ -167,6 +212,9 @@ def scraping_all_product(driver):
                 WebDriverWait(driver, 14).until(next_page_loaded)
                 time.sleep(1.5)  # Estabilización tras cargar la nueva página
                 page_number += 1
+                if page_number % 2 == 1 and driver.current_url != current_url:
+                    if _reciclar_pestana(driver, driver.current_url):
+                        print(Fore.CYAN + f"🧹 [MEMORIA] Pestaña reciclada en página {page_number} para evitar tab crashed." + Fore.RESET, flush=True)
             except Exception:
                 print(Fore.YELLOW + "⚠️ Tiempo de espera de cambio de página superado, verificando si cargaron productos..." + Fore.RESET)
                 time.sleep(2)

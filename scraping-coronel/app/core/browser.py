@@ -27,6 +27,7 @@ def get_chrome_driver(download_dir=None):
     chrome_options.add_argument("--mute-audio")
     chrome_options.add_argument("--no-first-run")
     chrome_options.add_argument("--renderer-process-limit=2")
+    chrome_options.add_argument("--js-flags=--max-old-space-size=512")
     chrome_options.add_argument("--disk-cache-size=1")
     chrome_options.add_argument("--media-cache-size=1")
     chrome_options.add_argument("--window-size=1280,800")
