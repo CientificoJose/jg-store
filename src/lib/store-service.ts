@@ -169,8 +169,11 @@ export async function fetchStoreProductsWithMeta(
           tags: item.tags || []
         }));
 
-        cachedAllProducts = [...products];
-        lastCatalogFetch = Date.now();
+        // Solo guardar en caché global cuando se cargó el catálogo completo (sin limit parcial)
+        if (!limit) {
+          cachedAllProducts = [...products];
+          lastCatalogFetch = Date.now();
+        }
       }
     } catch {
       // Si falla o no existe la tabla, usamos el catálogo local

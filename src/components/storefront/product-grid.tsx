@@ -62,12 +62,15 @@ export function ProductGrid({
   const [facetWholesaleOnly, setFacetWholesaleOnly] = useState<boolean>(false);
   const [facetOfficialOnly, setFacetOfficialOnly] = useState<boolean>(false);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState<boolean>(false);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const ITEMS_PER_PAGE = 24;
 
   // Reiniciar filtros por facetas cada vez que se busca un término nuevo o cambia la categoría principal
   useEffect(() => {
     setFacetCategory('all');
     setFacetSubcategory('');
     setFacetBrand('');
+    setCurrentPage(1);
     setFacetMinPrice(null);
     setFacetMaxPrice(null);
     setFacetWholesaleOnly(false);
@@ -165,6 +168,54 @@ export function ProductGrid({
     const match = products.find((p) => p.subcategory_slug === facetSubcategory);
     return match?.subcategory_name || facetSubcategory;
   }, [products, facetSubcategory]);
+
+  // Reiniciar a página 1 cuando cambian filtros laterales u ordenamiento
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    facetCategory,
+    facetSubcategory,
+    facetBrand,
+    facetMinPrice,
+    facetMaxPrice,
+    facetWholesaleOnly,
+    facetOfficialOnly,
+    onlyInStock,
+    sortOption,
+    displayedProducts.length
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(displayedProducts.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedProducts = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return displayedProducts.slice(start, start + ITEMS_PER_PAGE);
+  }, [displayedProducts, safePage]);
+
+  const handleGoToPage = (page: number) => {
+    const next = Math.max(1, Math.min(totalPages, page));
+    setCurrentPage(next);
+    const gridEl = document.getElementById('catalogo-productos');
+    if (gridEl) {
+      gridEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const pageNumbers = useMemo(() => {
+    const pages: Array<number | 'ellipsis'> = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+      return pages;
+    }
+    pages.push(1);
+    if (safePage > 3) pages.push('ellipsis');
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    for (let i = start; i <= end; i++) pages.push(i);
+    if (safePage < totalPages - 2) pages.push('ellipsis');
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safePage]);
 
   return (
     <section
@@ -501,14 +552,71 @@ export function ProductGrid({
 
             {/* Grid de Productos o Estado Vacío por Filtros Excesivos */}
             {displayedProducts.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-                {displayedProducts.map((product) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    onQuickView={onQuickView}
-                  />
-                ))}
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                  {paginatedProducts.map((product) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      onQuickView={onQuickView}
+                    />
+                  ))}
+                </div>
+
+                {/* Controles de Paginación Rápida */}
+                {totalPages > 1 && (
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-border/80">
+                    <p className="text-xs text-[#6C757D]">
+                      Mostrando{' '}
+                      <strong className="text-foreground">
+                        {(safePage - 1) * ITEMS_PER_PAGE + 1}–
+                        {Math.min(safePage * ITEMS_PER_PAGE, displayedProducts.length)}
+                      </strong>{' '}
+                      de <strong className="text-foreground">{displayedProducts.length}</strong> productos
+                    </p>
+
+                    <nav aria-label="Paginación de productos" className="flex items-center gap-1.5 flex-wrap justify-center">
+                      <button
+                        type="button"
+                        onClick={() => handleGoToPage(safePage - 1)}
+                        disabled={safePage <= 1}
+                        className="h-9 px-3 rounded-xl border border-border bg-card hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-foreground transition-colors cursor-pointer"
+                      >
+                        ← Anterior
+                      </button>
+
+                      {pageNumbers.map((item, idx) =>
+                        item === 'ellipsis' ? (
+                          <span key={`ellipsis-${idx}`} className="px-2 text-xs text-muted-foreground">
+                            ...
+                          </span>
+                        ) : (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => handleGoToPage(item)}
+                            className={`h-9 min-w-9 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                              item === safePage
+                                ? 'bg-[#E63946] text-white shadow-sm shadow-[#E63946]/30'
+                                : 'border border-border bg-card hover:bg-muted text-foreground'
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        )
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleGoToPage(safePage + 1)}
+                        disabled={safePage >= totalPages}
+                        className="h-9 px-3 rounded-xl border border-border bg-card hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-foreground transition-colors cursor-pointer"
+                      >
+                        Siguiente →
+                      </button>
+                    </nav>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="py-12 text-center bg-card rounded-2xl border border-border/80 p-8 shadow-xs">
