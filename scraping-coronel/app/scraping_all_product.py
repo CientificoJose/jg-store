@@ -32,12 +32,30 @@ def boton_esta_deshabilitado(btn):
         return True
 
 def _reciclar_pestana(driver, target_url):
-    """Abre una pestaña limpia en target_url y cierra la anterior para liberar 100% de la RAM de Angular/Chrome."""
+    """Abre una pestaña limpia en target_url y cierra la anterior (incluso si la anterior crasheó)."""
     try:
-        old_handle = driver.current_window_handle
-        driver.switch_to.new_window('tab')
-        new_handle = driver.current_window_handle
-        for h in list(driver.window_handles):
+        old_handles = []
+        try:
+            old_handles = list(driver.window_handles)
+        except Exception:
+            pass
+
+        # Usar CDP Target.createTarget evita hablar con la pestaña crasheada
+        new_handle = None
+        try:
+            res = driver.execute_cdp_cmd("Target.createTarget", {"url": target_url})
+            target_id = res.get("targetId")
+            if target_id:
+                new_handle = target_id
+        except Exception:
+            pass
+
+        if not new_handle:
+            driver.switch_to.new_window('tab')
+            new_handle = driver.current_window_handle
+
+        driver.switch_to.window(new_handle)
+        for h in old_handles:
             if h != new_handle:
                 try:
                     driver.switch_to.window(h)
@@ -45,13 +63,17 @@ def _reciclar_pestana(driver, target_url):
                 except Exception:
                     pass
         driver.switch_to.window(new_handle)
-        driver.get(target_url)
+
+        if target_url and driver.current_url != target_url:
+            driver.get(target_url)
+
         WebDriverWait(driver, 15).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, ".col-art .card-product, .itemsBlock"))
         )
         time.sleep(1.0)
         return True
-    except Exception:
+    except Exception as err:
+        print(Fore.YELLOW + f"⚠ _reciclar_pestana falló: {err}" + Fore.RESET, flush=True)
         return False
 
 

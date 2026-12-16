@@ -22,7 +22,7 @@ import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 from concurrent.futures import ThreadPoolExecutor
-_img_executor = ThreadPoolExecutor(max_workers=5)
+_img_executor = ThreadPoolExecutor(max_workers=2)
 
 SUPABASE_STORAGE_URL = os.getenv("NEXT_PUBLIC_SUPABASE_URL", "http://jg-store-bd.press-cloud.com")
 SUPABASE_SERVICE_KEY = os.getenv(
