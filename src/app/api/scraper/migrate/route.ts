@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
       'Content-Type': 'application/json'
     };
 
-    const [catRes, subRes, subSubRes, prodRes] = await Promise.all([
+    const [catRes, subRes, subSubRes] = await Promise.all([
       fetch(`${SUPABASE_URL}/rest/v1/categories?select=id,slug,name`, {
         headers,
         cache: 'no-store'
@@ -131,15 +131,31 @@ export async function POST(request: NextRequest) {
       fetch(
         `${SUPABASE_URL}/rest/v1/sub_subcategories?select=id,subcategory_id,subcategory_slug,category_slug,slug,name`,
         { headers, cache: 'no-store' }
-      ),
-      fetch(
-        `${SUPABASE_URL}/rest/v1/products?select=id,sku,retail_price,wholesale_price,cost_price,retail_margin_pct,wholesale_margin_pct,stock`,
-        { headers, cache: 'no-store' }
       )
     ]);
 
-    if (!catRes.ok || !prodRes.ok) {
-      const failedRes = !prodRes.ok ? prodRes : catRes;
+    // Paginar todos los productos existentes en Supabase (PostgREST devuelve máx. 1000 por petición)
+    const existingProducts: any[] = [];
+    let prodResOk = true;
+    let prodFailedRes: Response | null = null;
+    for (let offset = 0; offset < 50000; offset += 1000) {
+      const pageRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/products?select=id,sku,retail_price,wholesale_price,cost_price,retail_margin_pct,wholesale_margin_pct,stock&offset=${offset}&limit=1000`,
+        { headers, cache: 'no-store' }
+      );
+      if (!pageRes.ok) {
+        prodResOk = false;
+        prodFailedRes = pageRes;
+        break;
+      }
+      const batch: any[] = await pageRes.json();
+      if (!Array.isArray(batch) || batch.length === 0) break;
+      existingProducts.push(...batch);
+      if (batch.length < 1000) break;
+    }
+
+    if (!catRes.ok || !prodResOk) {
+      const failedRes = !prodResOk && prodFailedRes ? prodFailedRes : catRes;
       let errDetail = '';
       try {
         const errJson = await failedRes.json();
@@ -159,7 +175,6 @@ export async function POST(request: NextRequest) {
     const existingCategories: any[] = await catRes.json();
     const existingSubcategories: any[] = subRes.ok ? await subRes.json() : [];
     const existingSubSubcategories: any[] = subSubRes.ok ? await subSubRes.json() : [];
-    const existingProducts: any[] = await prodRes.json();
 
     // Mapas de búsqueda rápida
     const catBySlug = new Map<string, any>();
@@ -621,6 +636,29 @@ export async function POST(request: NextRequest) {
             prodBySku.set(sku, { id: newId, sku });
             insertedProducts++;
             newSkus.push(sku);
+          } else if (postRes.status === 409) {
+            // Respaldo: si el SKU ya existía en Supabase, actualizar por SKU en lugar de fallar
+            const fallbackPatch = await fetch(
+              `${SUPABASE_URL}/rest/v1/products?sku=eq.${encodeURIComponent(sku)}`,
+              {
+                method: 'PATCH',
+                headers,
+                body: JSON.stringify(productPayload)
+              }
+            );
+            if (fallbackPatch.ok) {
+              prodBySku.set(sku, { id: newId, sku });
+              updatedProducts++;
+            } else {
+              const errJson = await postRes.json().catch(() => null);
+              const errDetail =
+                errJson?.message ||
+                errJson?.hint ||
+                errJson?.details ||
+                `HTTP ${postRes.status}`;
+              lastError = `POST ${sku} [HTTP ${postRes.status}]: ${errDetail}`;
+              console.error(lastError);
+            }
           } else {
             const errJson = await postRes.json().catch(() => null);
             const errDetail =
