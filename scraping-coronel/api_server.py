@@ -549,14 +549,14 @@ CRON_FILE = os.path.join(BASE_DIR, "cron_config.json")
 
 class CronConfigRequest(BaseModel):
     enabled: bool
-    interval_minutes: int = 360
+    interval_minutes: int = 1440
     margen_minorista: int = 100
     margen_mayorista: int = 40
 
 class CronManager:
     def __init__(self):
-        self.enabled = False
-        self.interval_minutes = 360
+        self.enabled = True
+        self.interval_minutes = 1440
         self.margen_minorista = 100
         self.margen_mayorista = 40
         self.last_run = None
@@ -564,16 +564,18 @@ class CronManager:
         self.last_status = None
         self.last_duration = None
         self.load()
+        if self.enabled and not self.next_run:
+            self.compute_next_run()
 
     def load(self):
         if os.path.exists(CRON_FILE):
             try:
                 with open(CRON_FILE, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    self.enabled = data.get("enabled", False)
-                    self.interval_minutes = data.get("interval_minutes", 360)
-                    self.margen_minorista = data.get("margen_minorista", 40)
-                    self.margen_mayorista = data.get("margen_mayorista", 18)
+                    self.enabled = data.get("enabled", True)
+                    self.interval_minutes = data.get("interval_minutes", 1440)
+                    self.margen_minorista = data.get("margen_minorista", 100)
+                    self.margen_mayorista = data.get("margen_mayorista", 40)
                     self.last_run = data.get("last_run")
                     self.next_run = data.get("next_run")
                     self.last_status = data.get("last_status")

@@ -77,8 +77,8 @@ export default function CoronelScraperPage() {
   const [scraperMode, setScraperMode] = useState<'scrape' | 'stock' | 'full-run'>('scrape');
 
   // Estados del Programador Automático (Cron) y Estadísticas de Stock
-  const [cronEnabled, setCronEnabled] = useState<boolean>(false);
-  const [cronInterval, setCronInterval] = useState<number>(360);
+  const [cronEnabled, setCronEnabled] = useState<boolean>(true);
+  const [cronInterval, setCronInterval] = useState<number>(1440);
   const [cronLastRun, setCronLastRun] = useState<string | null>(null);
   const [cronNextRun, setCronNextRun] = useState<string | null>(null);
   const [cronLastStatus, setCronLastStatus] = useState<string | null>(null);
@@ -274,7 +274,7 @@ export default function CoronelScraperPage() {
       if (res.ok) {
         const data = await res.json();
         setCronEnabled(Boolean(data.enabled));
-        setCronInterval(Number(data.interval_minutes || 360));
+        setCronInterval(Number(data.interval_minutes || 1440));
         setCronLastRun(data.last_run);
         setCronNextRun(data.next_run);
         setCronLastStatus(data.last_status);
@@ -1551,13 +1551,13 @@ export default function CoronelScraperPage() {
                       Cada 3 horas
                     </option>
                     <option value={360} className='bg-card text-foreground'>
-                      Cada 6 horas (Recomendado)
+                      Cada 6 horas
                     </option>
                     <option value={720} className='bg-card text-foreground'>
                       Cada 12 horas
                     </option>
                     <option value={1440} className='bg-card text-foreground'>
-                      Cada 24 horas
+                      Cada 24 horas (Recomendado)
                     </option>
                   </select>
                 </div>

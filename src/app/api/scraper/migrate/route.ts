@@ -453,6 +453,12 @@ export async function POST(request: NextRequest) {
           ? Number(p.precio_mayorista)
           : Math.round(costPrice * (1 + wholesaleMargin / 100));
 
+      // Omitir registros incompletos o con precio $0 (evita crear categoría "General" con SKUs sin datos)
+      const rawName = String(p.descripcion || p.name || '').trim();
+      if (retailPrice <= 0 || (!rawName && (!rawL1 || rawL1.toLowerCase() === 'general'))) {
+        continue;
+      }
+
       // --- PROCESAMIENTO DE GALERÍA Y FOTOS EN SUPABASE STORAGE ---
       let gallerySources: string[] = [];
       if (Array.isArray(p.imagenes_galeria)) {

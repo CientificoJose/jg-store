@@ -29,10 +29,10 @@ export async function GET() {
 
     return Response.json(
       {
-        enabled: false,
-        interval_minutes: 360,
-        margen_minorista: 40,
-        margen_mayorista: 18,
+        enabled: true,
+        interval_minutes: 1440,
+        margen_minorista: 100,
+        margen_mayorista: 40,
         last_run: null,
         next_run: null,
         last_status: null,
