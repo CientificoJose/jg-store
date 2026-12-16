@@ -165,180 +165,92 @@ export function StoreHeader({
               {isCategoryMenuOpen && (
                 <div
                   onMouseLeave={() => setIsCategoryMenuOpen(false)}
-                  className="absolute left-0 top-full mt-2 w-[720px] max-w-[calc(100vw-2rem)] h-[460px] max-h-[80vh] flex rounded-2xl bg-card border border-border/80 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150 overflow-hidden"
+                  className="absolute left-0 top-full mt-2 w-72 sm:w-80 max-w-[calc(100vw-2rem)] max-h-[75vh] flex flex-col rounded-2xl bg-card border border-border/80 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150 overflow-hidden"
                 >
-                  {/* Columna Izquierda: Categorías principales */}
-                  <div className="w-64 sm:w-72 border-r border-border/70 flex flex-col bg-muted/20 shrink-0">
-                    <div className="p-3 border-b border-border/60 flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                        Categorías
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectCategory('all', 'all');
-                          setIsCategoryMenuOpen(false);
-                        }}
-                        className="text-[11px] font-semibold text-[#E63946] hover:underline cursor-pointer"
-                      >
-                        Ver todo
-                      </button>
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
-                      {/* Opción Todos los Departamentos */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectCategory('all', 'all');
-                          setIsCategoryMenuOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${
-                          !isFilterActive
-                            ? 'bg-[#E63946] text-white shadow-xs'
-                            : 'hover:bg-muted text-foreground'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <Icons.layout className="w-3.5 h-3.5" />
-                          <span>Todos los Departamentos</span>
-                        </span>
-                        <Icons.chevronRight className="w-3.5 h-3.5 opacity-60" />
-                      </button>
-
-                      <div className="h-px bg-border/50 my-1" />
-
-                      {sortedCategories.map((cat) => {
-                        const isHovered = hoveredCategorySlug === cat.slug;
-                        const isSelected = selectedCategory === cat.slug;
-                        const IconComponent =
-                          (Icons as Record<string, React.ComponentType<{ className?: string }>>)[cat.icon] ||
-                          Icons.product;
-
-                        return (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            onMouseEnter={() => setHoveredCategorySlug(cat.slug)}
-                            onClick={() => {
-                              onSelectCategory(cat.slug, 'all');
-                              setIsCategoryMenuOpen(false);
-                            }}
-                            className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-all cursor-pointer ${
-                              isHovered
-                                ? 'bg-[#E63946]/10 text-[#E63946] font-bold'
-                                : isSelected
-                                ? 'bg-muted text-foreground font-semibold'
-                                : 'hover:bg-muted/70 text-foreground'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2 truncate">
-                              <IconComponent
-                                className={`w-3.5 h-3.5 shrink-0 ${
-                                  isHovered || isSelected
-                                    ? 'text-[#E63946]'
-                                    : 'text-muted-foreground'
-                                }`}
-                              />
-                              <span className="truncate">{cat.name}</span>
-                            </span>
-
-                            <Icons.chevronRight
-                              className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-                                isHovered
-                                  ? 'translate-x-0.5 text-[#E63946]'
-                                  : 'text-muted-foreground/40'
-                              }`}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div className="p-3 border-b border-border/60 flex items-center justify-between bg-muted/20 shrink-0">
+                    <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                      Categorías
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectCategory('all', 'all');
+                        setIsCategoryMenuOpen(false);
+                      }}
+                      className="text-[11px] font-semibold text-[#E63946] hover:underline cursor-pointer"
+                    >
+                      Ver todo
+                    </button>
                   </div>
 
-                  {/* Columna Derecha: Subcategorías que salen al pasar el mouse */}
-                  <div className="flex-1 flex flex-col bg-card overflow-hidden">
-                    {hoveredCategory ? (
-                      <div className="h-full flex flex-col">
-                        <div className="p-3.5 border-b border-border/60 flex items-center justify-between bg-muted/10 shrink-0">
-                          <div className="min-w-0 pr-2">
-                            <h4 className="text-sm font-bold text-foreground truncate">
-                              {hoveredCategory.name}
-                            </h4>
-                            <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
-                              {hoveredCategory.description}
-                            </p>
-                          </div>
+                  <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+                    {/* Opción Todos los Departamentos */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectCategory('all', 'all');
+                        setIsCategoryMenuOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                        !isFilterActive
+                          ? 'bg-[#E63946] text-white shadow-xs'
+                          : 'hover:bg-muted text-foreground'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Icons.layout className="w-3.5 h-3.5" />
+                        <span>Todos los Departamentos</span>
+                      </span>
+                      <Icons.chevronRight className="w-3.5 h-3.5 opacity-60" />
+                    </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onSelectCategory(hoveredCategory.slug, 'all');
-                              setIsCategoryMenuOpen(false);
-                            }}
-                            className="text-xs font-bold text-[#E63946] hover:bg-[#E63946]/10 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1 cursor-pointer shrink-0"
-                          >
-                            <span>Ver todo</span>
-                            <Icons.chevronRight className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                    <div className="h-px bg-border/50 my-1" />
 
-                        <div className="flex-1 overflow-y-auto p-3">
-                          {hoveredCategory.subcategories &&
-                          hoveredCategory.subcategories.length > 0 ? (
-                            <div className="grid grid-cols-2 gap-2">
-                              {hoveredCategory.subcategories.map((sub) => {
-                                const isSubSelected =
-                                  selectedCategory === hoveredCategory.slug &&
-                                  selectedSubcategory === sub.slug;
-                                return (
-                                  <button
-                                    key={sub.id}
-                                    type="button"
-                                    onClick={() => {
-                                      onSelectCategory(hoveredCategory.slug, sub.slug);
-                                      setIsCategoryMenuOpen(false);
-                                    }}
-                                    className={`text-left p-2.5 rounded-xl border text-xs transition-all flex items-center gap-2 cursor-pointer group ${
-                                      isSubSelected
-                                        ? 'border-[#E63946] bg-[#E63946]/10 text-[#E63946] font-bold shadow-xs'
-                                        : 'border-border/60 bg-card hover:border-[#E63946]/50 hover:bg-muted/50 text-foreground'
-                                    }`}
-                                  >
-                                    <div className="w-1.5 h-1.5 rounded-full bg-[#E63946] shrink-0 opacity-60 group-hover:opacity-100 group-hover:scale-125 transition-all" />
-                                    <div className="flex-1 min-w-0">
-                                      <div className="font-semibold truncate group-hover:text-[#E63946] transition-colors">
-                                        {sub.name}
-                                      </div>
-                                    </div>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground space-y-2">
-                              <Icons.product className="w-8 h-8 opacity-40 text-[#E63946]" />
-                              <p className="text-xs font-semibold text-foreground">
-                                Catálogo completo disponible
-                              </p>
-                              <p className="text-[11px] max-w-xs">
-                                Haz clic para ver todos los productos de {hoveredCategory.name}.
-                              </p>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onSelectCategory(hoveredCategory.slug, 'all');
-                                  setIsCategoryMenuOpen(false);
-                                }}
-                                className="mt-2 text-xs font-bold bg-[#E63946] text-white px-3 py-1.5 rounded-xl shadow-xs cursor-pointer hover:bg-[#d62839]"
-                              >
-                                Ver Catálogo de {hoveredCategory.name}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ) : null}
+                    {sortedCategories.map((cat) => {
+                      const isHovered = hoveredCategorySlug === cat.slug;
+                      const isSelected = selectedCategory === cat.slug;
+                      const IconComponent =
+                        (Icons as Record<string, React.ComponentType<{ className?: string }>>)[cat.icon] ||
+                        Icons.product;
+
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onMouseEnter={() => setHoveredCategorySlug(cat.slug)}
+                          onClick={() => {
+                            onSelectCategory(cat.slug, 'all');
+                            setIsCategoryMenuOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#E63946]/10 text-[#E63946] font-bold'
+                              : isHovered
+                              ? 'bg-muted/70 text-foreground font-semibold'
+                              : 'hover:bg-muted/70 text-foreground'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 truncate">
+                            <IconComponent
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                isHovered || isSelected
+                                  ? 'text-[#E63946]'
+                                  : 'text-muted-foreground'
+                              }`}
+                            />
+                            <span className="truncate">{cat.name}</span>
+                          </span>
+
+                          <Icons.chevronRight
+                            className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                              isHovered || isSelected
+                                ? 'translate-x-0.5 text-[#E63946]'
+                                : 'text-muted-foreground/40'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

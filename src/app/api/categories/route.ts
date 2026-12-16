@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchStoreCategories } from '@/lib/store-service';
+import { fetchStoreCategories, fetchStoreProductsWithMeta } from '@/lib/store-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,8 +27,25 @@ function toSlug(text: string): string {
 
 export async function GET() {
   try {
-    const categories = await fetchStoreCategories();
-    return NextResponse.json(categories);
+    const [categories, catalogRes] = await Promise.all([
+      fetchStoreCategories(),
+      fetchStoreProductsWithMeta()
+    ]);
+
+    const countsBySlug: Record<string, number> = {};
+    for (const prod of catalogRes.products || []) {
+      const slug = (prod.category_slug || '').toLowerCase();
+      if (slug) {
+        countsBySlug[slug] = (countsBySlug[slug] || 0) + 1;
+      }
+    }
+
+    const enriched = categories.map((cat) => ({
+      ...cat,
+      productCount: countsBySlug[(cat.slug || '').toLowerCase()] || 0
+    }));
+
+    return NextResponse.json(enriched);
   } catch (error: any) {
     console.error('Error al obtener categorías:', error);
     return NextResponse.json({ error: 'Error al cargar categorías' }, { status: 500 });

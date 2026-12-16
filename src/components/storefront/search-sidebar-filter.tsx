@@ -397,8 +397,8 @@ export function SearchSidebarFilter({
         </div>
       )}
 
-      {/* SECCIÓN 1: Subcategorías (Si estamos dentro de un departamento específico) */}
-      {selectedCategory !== 'all' && subcategoryCounts.length > 0 && (
+      {/* SECCIÓN 1: Subcategorías ocultas en UI (se conservan en BD para búsqueda) */}
+      {false && selectedCategory !== 'all' && subcategoryCounts.length > 0 && (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">

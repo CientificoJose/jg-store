@@ -11,8 +11,10 @@ import { toast } from 'sonner';
 import Link from 'next/link';
 import { notifyCategoriesChanged } from '@/hooks/use-categories';
 
+type CategoryWithCount = ProductCategory & { productCount?: number };
+
 export function CategoriesView() {
-  const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [categories, setCategories] = useState<CategoryWithCount[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -171,10 +173,10 @@ export function CategoriesView() {
           </div>
           <div>
             <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-              Subcategorías Hojas
+              Productos Totales
             </p>
             <p className="text-xl font-bold text-foreground">
-              {categories.reduce((acc, c) => acc + (c.subcategories?.length || 0), 0)}
+              {categories.reduce((acc, c) => acc + (c.productCount || 0), 0)}
             </p>
           </div>
         </div>
@@ -226,7 +228,7 @@ function CategoryCardItem({
   onEdit,
   onDelete
 }: {
-  cat: ProductCategory;
+  cat: CategoryWithCount;
   deletingSlug: string | null;
   onEdit: () => void;
   onDelete: () => void;
@@ -261,8 +263,8 @@ function CategoryCardItem({
           <p className="text-[11px] font-mono text-muted-foreground truncate">
             /{cat.slug}
           </p>
-          <p className="text-[10px] text-muted-foreground mt-0.5">
-            {cat.subcategories?.length || 0} subcategorías
+          <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">
+            {cat.productCount ?? 0} {(cat.productCount ?? 0) === 1 ? 'producto' : 'productos'}
           </p>
         </div>
       </div>
