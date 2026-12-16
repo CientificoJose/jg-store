@@ -8,28 +8,25 @@ import time
 
 def boton_esta_deshabilitado(btn):
     """
-    Verifica con precisión si el botón 'siguiente' está verdaderamente deshabilitado
-    o inactivo en la aplicación web Angular de Coronel Mayorista.
+    Verifica si el botón 'siguiente' está deshabilitado en Coronel Mayorista,
+    sin depender de clases cosméticas como 'btn-shadow'.
     """
     try:
-        # 1. Chequeo de la propiedad nativa de Selenium
         if not btn.is_enabled():
             return True
-        
-        # 2. Atributo disabled en el DOM
+
         dis_attr = btn.get_attribute("disabled")
         if dis_attr is not None and str(dis_attr).strip().lower() in ["true", "disabled", ""]:
             return True
-            
-        # 3. Clase 'disabled' explícita
-        classes = (btn.get_attribute("class") or "").lower()
-        if "disabled" in classes:
+
+        aria_dis = btn.get_attribute("aria-disabled")
+        if aria_dis is not None and str(aria_dis).strip().lower() == "true":
             return True
-            
-        # 4. En Coronel Mayorista, los botones activos poseen la clase 'btn-shadow'
-        if "btn-shadow" not in classes:
+
+        classes = (btn.get_attribute("class") or "").lower().split()
+        if "disabled" in classes or "btn-disabled" in classes:
             return True
-            
+
         return False
     except Exception:
         return True
@@ -92,39 +89,58 @@ def scraping_all_product(driver):
             current_url = driver.current_url
             boton_siguiente = None
             
-            # Reintentar hasta 4 veces la verificación del botón siguiente para evitar
-            # falsos positivos causados por retardos de scroll o renderizado en Angular
+            # Reintentar hasta 4 veces la verificación del botón siguiente
+            next_locators = [
+                (By.ID, "siguiente"),
+                (By.CSS_SELECTOR, "button[aria-label*='siguiente' i], a[aria-label*='siguiente' i]"),
+                (By.XPATH, "//button[contains(translate(normalize-space(.), 'SIGUIENTE', 'siguiente'), 'siguiente')]"),
+            ]
+            last_btn_diag = "no encontrado"
             for intento_check in range(4):
                 try:
                     # 1. Scroll al fondo de la página
                     driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
                     time.sleep(0.8)
-                    
-                    # 2. Localizar botón 'siguiente'
-                    btn = WebDriverWait(driver, 8).until(
-                        EC.presence_of_element_located((By.ID, "siguiente"))
-                    )
-                    
+
+                    # 2. Localizar botón 'siguiente' con selectores de respaldo
+                    btn = None
+                    for by, val in next_locators:
+                        found = driver.find_elements(by, val)
+                        visible = [el for el in found if el.is_displayed()]
+                        if visible:
+                            btn = visible[0]
+                            break
+                        if found and not btn:
+                            btn = found[0]
+
+                    if btn is None:
+                        last_btn_diag = "selector #siguiente no encontrado en DOM"
+                        time.sleep(1.2)
+                        continue
+
                     # 3. Scroll enfocado directo al botón para forzar a Angular a evaluar su estado
-                    driver.execute_script("arguments[0].scrollIntoView({behavior: 'smooth', block: 'center'});", btn)
-                    time.sleep(0.8)
-                    
-                    # 4. Re-obtener referencia fresca
-                    btn = driver.find_element(By.ID, "siguiente")
-                    
+                    driver.execute_script("arguments[0].scrollIntoView({behavior: 'instant', block: 'center'});", btn)
+                    time.sleep(0.6)
+
+                    last_btn_diag = (
+                        f"class='{btn.get_attribute('class')}' "
+                        f"disabled='{btn.get_attribute('disabled')}' "
+                        f"enabled={btn.is_enabled()}"
+                    )
+
                     if boton_esta_deshabilitado(btn):
-                        print(Fore.YELLOW + f"⏳ Comprobando botón siguiente (intento {intento_check + 1}/4): parece deshabilitado, re-verificando..." + Fore.RESET)
-                        time.sleep(1.5)
+                        print(Fore.YELLOW + f"⏳ Comprobando botón siguiente (intento {intento_check + 1}/4 | {last_btn_diag}): deshabilitado, re-verificando..." + Fore.RESET, flush=True)
+                        time.sleep(1.2)
                         continue
                     else:
-                        # Botón confirmado activo
                         boton_siguiente = btn
                         break
-                except Exception:
+                except Exception as check_err:
+                    last_btn_diag = f"{type(check_err).__name__}: {check_err}"
                     time.sleep(1)
             
             if boton_siguiente is None:
-                print(Fore.GREEN + "✅ Botón siguiente confirmado como DESHABILITADO tras múltiples verificaciones - última página alcanzada." + Fore.RESET)
+                print(Fore.GREEN + f"✅ Fin de paginación ({last_btn_diag}) - última página alcanzada." + Fore.RESET, flush=True)
                 break
                 
             # Avanzar a la siguiente página
