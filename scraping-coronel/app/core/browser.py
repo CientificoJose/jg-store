@@ -2,6 +2,148 @@ import os
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 
+# Interceptor pasivo y liviano para capturar JSON de artículos (rubro/subrubro/marca)
+# sin abrir app-articulo ni activar performance logs pesados.
+CORONEL_API_INTERCEPTOR_JS = r"""
+(function() {
+  if (window.__coronel_interceptor_installed__) return;
+  window.__coronel_interceptor_installed__ = true;
+  window.__coronel_api_items__ = window.__coronel_api_items__ || {};
+  window.__coronel_api_sample__ = window.__coronel_api_sample__ || null;
+
+  function normKey(v) {
+    return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function pickText(obj, keys) {
+    if (!obj || typeof obj !== 'object') return '';
+    for (var i = 0; i < keys.length; i++) {
+      var val = obj[keys[i]];
+      if (val == null) continue;
+      if (typeof val === 'string' && val.trim()) return val.trim();
+      if (typeof val === 'object') {
+        var nested = val.descripcion || val.nombre || val.name || val.desc || val.titulo || val.label || val.denominacion;
+        if (typeof nested === 'string' && nested.trim()) return nested.trim();
+      }
+    }
+    return '';
+  }
+
+  function findArticleArray(data, depth) {
+    if (!data || depth > 4) return null;
+    if (Array.isArray(data) && data.length > 0 && typeof data[0] === 'object' && data[0] !== null) {
+      var f = data[0];
+      if (f.codigo || f.cod || f.codigoArticulo || f.codArt || f.artCod || f.sku || f.Codigo || f.CodigoArticulo || f.idArticulo) {
+        return data;
+      }
+    }
+    if (typeof data === 'object' && !Array.isArray(data)) {
+      var candidates = ['data', 'items', 'content', 'articulos', 'productos', 'result', 'results', 'rows', 'list', 'lista', 'records', 'Articulos', 'Data', 'Items'];
+      for (var i = 0; i < candidates.length; i++) {
+        if (data[candidates[i]]) {
+          var found = findArticleArray(data[candidates[i]], depth + 1);
+          if (found) return found;
+        }
+      }
+    }
+    return null;
+  }
+
+  function ingestPayload(url, text) {
+    try {
+      if (!text || text.length < 20) return;
+      var trimmed = text.trim();
+      if (trimmed[0] !== '{' && trimmed[0] !== '[') return;
+      var parsed = JSON.parse(trimmed);
+      var arr = findArticleArray(parsed, 0);
+      if (!arr || arr.length === 0) return;
+
+      // Evitar acumulación infinita de RAM en scrapings largos
+      var store = window.__coronel_api_items__;
+      if (Object.keys(store).length > 1000) {
+        window.__coronel_api_items__ = {};
+        store = window.__coronel_api_items__;
+      }
+
+      if (!window.__coronel_api_sample__) {
+        try {
+          window.__coronel_api_sample__ = {
+            url: String(url || '').slice(0, 200),
+            count: arr.length,
+            keys: Object.keys(arr[0]).slice(0, 60),
+            first: JSON.stringify(arr[0]).slice(0, 1400)
+          };
+        } catch (e) {}
+      }
+
+      for (var i = 0; i < arr.length; i++) {
+        var it = arr[i];
+        if (!it || typeof it !== 'object') continue;
+        var rawCode = it.codigo || it.cod || it.codigoArticulo || it.codArt || it.artCod || it.sku || it.Codigo || it.CodigoArticulo || '';
+        var key = normKey(rawCode);
+        if (!key) continue;
+        store[key] = {
+          categoria: pickText(it, ['categoria', 'Categoria', 'cat', 'departamento', 'Departamento', 'seccion', 'nombreCategoria', 'categoriaDescripcion', 'categoriaNombre', 'descCategoria', 'catDesc', 'rubroPadre']),
+          subcategoria: pickText(it, ['subcategoria', 'subCategoria', 'SubCategoria', 'sub_categoria', 'rubro', 'Rubro', 'nombreRubro', 'rubroDescripcion', 'rubroNombre', 'descRubro', 'rubDesc', 'rubroDesc', 'linea', 'Linea']),
+          sub_subcategoria: pickText(it, ['subsubcategoria', 'subSubCategoria', 'SubSubCategoria', 'sub_subcategoria', 'subrubro', 'subRubro', 'SubRubro', 'sub_rubro', 'nombreSubrubro', 'subrubroDescripcion', 'subrubroNombre', 'descSubrubro', 'subRubDesc', 'subrubroDesc', 'sublinea', 'familia', 'Familia', 'grupo', 'Grupo']),
+          marca: pickText(it, ['marca', 'Marca', 'nombreMarca', 'marcaDescripcion', 'marcaNombre', 'descMarca', 'marDesc', 'marcaDesc', 'brand', 'fabricante'])
+        };
+      }
+    } catch (e) {}
+  }
+
+  try {
+    var origFetch = window.fetch;
+    if (origFetch) {
+      window.fetch = function() {
+        var reqUrl = typeof arguments[0] === 'string' ? arguments[0] : (arguments[0] && arguments[0].url) || '';
+        return origFetch.apply(this, arguments).then(function(res) {
+          try {
+            var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+            if (ct.indexOf('json') !== -1 || ct === '') {
+              res.clone().text().then(function(t) { ingestPayload(reqUrl, t); }).catch(function() {});
+            }
+          } catch (e) {}
+          return res;
+        });
+      };
+    }
+  } catch (e) {}
+
+  try {
+    var origOpen = XMLHttpRequest.prototype.open;
+    var origSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function(method, url) {
+      this.__coronel_url__ = url;
+      return origOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function() {
+      this.addEventListener('load', function() {
+        try {
+          if (this.status >= 200 && this.status < 300 && (!this.responseType || this.responseType === 'text')) {
+            ingestPayload(this.__coronel_url__, this.responseText);
+          }
+        } catch (e) {}
+      });
+      return origSend.apply(this, arguments);
+    };
+  } catch (e) {}
+})();
+"""
+
+def instalar_interceptor_api(driver):
+    """Registra el interceptor pasivo XHR/fetch en la pestaña actual y en futuras cargas del documento."""
+    try:
+        driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {
+            "source": CORONEL_API_INTERCEPTOR_JS
+        })
+    except Exception:
+        pass
+    try:
+        driver.execute_script(CORONEL_API_INTERCEPTOR_JS)
+    except Exception:
+        pass
+
 def get_chrome_driver(download_dir=None):
     """
     Inicializa y configura una instancia de Selenium WebDriver para Chrome
@@ -61,5 +203,8 @@ def get_chrome_driver(download_dir=None):
         })
     except Exception:
         pass
+
+    # Instalar interceptor pasivo de respuestas JSON para capturar subcategoría/marca sin abrir fichas
+    instalar_interceptor_api(driver)
 
     return driver

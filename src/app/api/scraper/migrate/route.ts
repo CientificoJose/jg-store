@@ -140,7 +140,7 @@ export async function POST(request: NextRequest) {
     let prodFailedRes: Response | null = null;
     for (let offset = 0; offset < 50000; offset += 1000) {
       const pageRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/products?select=id,sku,retail_price,wholesale_price,cost_price,retail_margin_pct,wholesale_margin_pct,stock&offset=${offset}&limit=1000`,
+        `${SUPABASE_URL}/rest/v1/products?select=id,sku,retail_price,wholesale_price,cost_price,retail_margin_pct,wholesale_margin_pct,stock,subcategory_id,subcategory_slug,subcategory_name,sub_subcategory_id,sub_subcategory_slug,sub_subcategory_name,brand,tags&offset=${offset}&limit=1000`,
         { headers, cache: 'no-store' }
       );
       if (!pageRes.ok) {
@@ -568,6 +568,36 @@ export async function POST(request: NextRequest) {
       // --- UPSERT EN PRODUCTOS ---
       const existing = prodBySku.get(sku);
       if (existing) {
+        // Preservar subcategorías y marca real si el scrape actual las trae vacías o genéricas
+        const finalSubId = sub?.id || existing.subcategory_id || null;
+        const finalSubSlug = sub?.slug || existing.subcategory_slug || null;
+        const finalSubName = sub?.name || existing.subcategory_name || null;
+        const finalSubSubId = subSub?.id || existing.sub_subcategory_id || null;
+        const finalSubSubSlug = subSub?.slug || existing.sub_subcategory_slug || null;
+        const finalSubSubName = subSub?.name || existing.sub_subcategory_name || null;
+        const existingBrand = typeof existing.brand === 'string' ? existing.brand.trim() : '';
+        const isGenericIncomingBrand = !cleanBrand || cleanBrand === 'Coronel' || cleanBrand.startsWith('Coronel (');
+        const isRealExistingBrand = Boolean(existingBrand && existingBrand !== 'Coronel' && !existingBrand.startsWith('Coronel ('));
+        const finalBrand = isGenericIncomingBrand && isRealExistingBrand ? existingBrand : cleanBrand;
+        const existingTags = Array.isArray(existing.tags) ? existing.tags : [];
+        const finalTags = Array.from(
+          new Set(
+            [cat?.name, finalSubName, finalSubSubName, finalBrand, ...existingTags].filter(Boolean)
+          )
+        );
+
+        const safePayload: Record<string, any> = {
+          ...productPayload,
+          subcategory_id: finalSubId,
+          subcategory_slug: finalSubSlug,
+          subcategory_name: finalSubName,
+          sub_subcategory_id: finalSubSubId,
+          sub_subcategory_slug: finalSubSubSlug,
+          sub_subcategory_name: finalSubSubName,
+          brand: finalBrand,
+          tags: finalTags
+        };
+
         // Actualización según estrategia de precios
         let patchBody: Record<string, any>;
 
@@ -579,7 +609,7 @@ export async function POST(request: NextRequest) {
         } else if (price_strategy === 'only_new' || price_strategy === 'keep_prices') {
           // Respetar precios preexistentes fijados en la tienda oficial
           patchBody = {
-            ...productPayload,
+            ...safePayload,
             retail_price: Number(existing.retail_price ?? productPayload.retail_price),
             wholesale_price: Number(existing.wholesale_price ?? productPayload.wholesale_price),
             cost_price: Number(existing.cost_price ?? productPayload.cost_price),
@@ -593,7 +623,7 @@ export async function POST(request: NextRequest) {
           preservedPricesCount++;
         } else {
           // 'overwrite_all': sobrescribe precios con los calculados
-          patchBody = productPayload;
+          patchBody = safePayload;
         }
 
         try {
@@ -637,13 +667,27 @@ export async function POST(request: NextRequest) {
             insertedProducts++;
             newSkus.push(sku);
           } else if (postRes.status === 409) {
-            // Respaldo: si el SKU ya existía en Supabase, actualizar por SKU en lugar de fallar
+            // Respaldo: si el SKU ya existía en Supabase, actualizar por SKU sin pisar subcategorías/marca con null
+            const safeFallbackPayload: Record<string, any> = { ...productPayload };
+            if (!sub) {
+              delete safeFallbackPayload.subcategory_id;
+              delete safeFallbackPayload.subcategory_slug;
+              delete safeFallbackPayload.subcategory_name;
+            }
+            if (!subSub) {
+              delete safeFallbackPayload.sub_subcategory_id;
+              delete safeFallbackPayload.sub_subcategory_slug;
+              delete safeFallbackPayload.sub_subcategory_name;
+            }
+            if (!cleanBrand || cleanBrand === 'Coronel' || cleanBrand.startsWith('Coronel (')) {
+              delete safeFallbackPayload.brand;
+            }
             const fallbackPatch = await fetch(
               `${SUPABASE_URL}/rest/v1/products?sku=eq.${encodeURIComponent(sku)}`,
               {
                 method: 'PATCH',
                 headers,
-                body: JSON.stringify(productPayload)
+                body: JSON.stringify(safeFallbackPayload)
               }
             );
             if (fallbackPatch.ok) {

@@ -163,24 +163,67 @@ def inicializar_bd(excel_path: str = 'productos_coronel', db_path: Optional[str]
 
         with closing(sqlite3.connect(db_path)) as conn:
             cursor = conn.cursor()
-            wb = openpyxl.load_workbook(ruta_excel)
+            wb = openpyxl.load_workbook(ruta_excel, read_only=True, data_only=True)
             ws = wb.active
 
-            for row in range(2, ws.max_row + 1):
-                codigo = str(ws.cell(row=row, column=1).value or "").strip().replace(" ", "")
-                codigo_barra = str(ws.cell(row=row, column=3).value or "").strip()
+            # Auto-detectar columnas opcionales de rubro/subrubro/marca en el Excel
+            rows_iter = ws.iter_rows(values_only=True)
+            header_row = next(rows_iter, None) or ()
+            headers_norm = [str(h or "").strip().upper() for h in header_row]
+            if any(headers_norm):
+                print(f"📊 [EXCEL] Columnas detectadas en {archivo_reciente}: {headers_norm[:15]}", flush=True)
 
-                if codigo:
+            def _find_col(keywords):
+                for idx, h in enumerate(headers_norm):
+                    if any(kw == h or kw in h for kw in keywords):
+                        return idx
+                return None
+
+            col_cod = _find_col(["CODIGO", "CÓDIGO", "COD.", "ARTICULO", "ARTÍCULO", "SKU"])
+            if col_cod is None:
+                col_cod = 0
+            col_ean = _find_col(["BARRA", "EAN", "UPC", "COD_BARRA"])
+            if col_ean is None:
+                col_ean = 2
+            col_sub = _find_col(["SUBCATEGORIA", "SUBCATEGORÍA", "SUB CATEGORIA", "RUBRO"])
+            col_subsub = _find_col(["SUBRUBRO", "SUB RUBRO", "SUB_SUB", "LINEA", "LÍNEA", "FAMILIA"])
+            col_marca = _find_col(["MARCA", "BRAND", "FABRICANTE"])
+            # Evitar que col_sub apunte a SUBRUBRO si existe columna RUBRO exacta
+            if col_sub == col_subsub:
+                col_sub = _find_col(["SUBCATEGORIA", "SUBCATEGORÍA"]) or next((i for i, h in enumerate(headers_norm) if h == "RUBRO"), None)
+
+            def _cell(row_vals, idx):
+                if idx is None or idx >= len(row_vals) or row_vals[idx] is None:
+                    return ""
+                return str(row_vals[idx]).strip()
+
+            for row_vals in rows_iter:
+                codigo = _cell(row_vals, col_cod).replace(" ", "")
+                if not codigo:
+                    continue
+                codigo_barra = _cell(row_vals, col_ean)
+                excel_sub = _cell(row_vals, col_sub).upper()
+                excel_subsub = _cell(row_vals, col_subsub).upper()
+                excel_marca = _cell(row_vals, col_marca).upper()
+
+                cursor.execute(
+                    "INSERT OR IGNORE INTO productos (codigo, codigo_barra, subcategoria, sub_subcategoria, marca) VALUES (?, ?, ?, ?, ?)",
+                    (codigo, codigo_barra, excel_sub, excel_subsub, excel_marca)
+                )
+                if codigo_barra or excel_sub or excel_subsub or excel_marca:
                     cursor.execute(
-                        "INSERT OR IGNORE INTO productos (codigo, codigo_barra) VALUES (?, ?)",
-                        (codigo, codigo_barra)
+                        """
+                        UPDATE productos SET
+                            codigo_barra = COALESCE(NULLIF(?, ''), codigo_barra),
+                            subcategoria = COALESCE(NULLIF(?, ''), subcategoria),
+                            sub_subcategoria = COALESCE(NULLIF(?, ''), sub_subcategoria),
+                            marca = COALESCE(NULLIF(?, ''), marca)
+                        WHERE codigo = ?
+                        """,
+                        (codigo_barra, excel_sub, excel_subsub, excel_marca, codigo)
                     )
-                    if codigo_barra:
-                        cursor.execute(
-                            "UPDATE productos SET codigo_barra = ? WHERE codigo = ?",
-                            (codigo_barra, codigo)
-                        )
 
+            wb.close()
             conn.commit()
             return db_path
 
@@ -190,6 +233,34 @@ def inicializar_bd(excel_path: str = 'productos_coronel', db_path: Optional[str]
             asegurar_tabla_productos(db_path)
             return db_path
         return None
+
+def obtener_metadatos_producto(code: str, db_path: Optional[str] = None) -> Dict[str, str]:
+    """Consulta rápida a SQLite para obtener código de barras, subcategorías y marca precargadas (ej. Excel o scrape previo)."""
+    vacio = {"codigo_barra": "", "subcategoria": "", "sub_subcategoria": "", "marca": ""}
+    if not code:
+        return vacio
+    if not db_path:
+        db_path = get_default_db_path()
+    try:
+        clean = code.strip()
+        sin_guion = clean.replace("-", "")
+        with closing(sqlite3.connect(db_path)) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT codigo_barra, subcategoria, sub_subcategoria, marca FROM productos WHERE codigo = ? OR codigo = ? LIMIT 1",
+                (clean, sin_guion)
+            )
+            result = cursor.fetchone()
+            if result:
+                return {
+                    "codigo_barra": result[0] or "",
+                    "subcategoria": result[1] or "",
+                    "sub_subcategoria": result[2] or "",
+                    "marca": result[3] or "",
+                }
+            return vacio
+    except Exception:
+        return vacio
 
 def obtener_codigo_barra(code: str, db_path: Optional[str] = None) -> str:
     """Consulta rápida a SQLite para obtener el código de barras."""
@@ -339,15 +410,15 @@ def consolidar_productos(todos_los_productos: List[Dict], db_path: Optional[str]
                         variante = ?,
                         has_variants = ?,
                         variantes = ?,
-                        categoria = ?,
-                        subcategoria = ?,
-                        sub_subcategoria = ?,
-                        categoria_ruta = ?,
-                        categoria_slug = ?,
-                        subcategoria_slug = ?,
-                        sub_subcategoria_slug = ?,
-                        categoria_niveles = ?,
-                        nivel_profundidad = ?,
+                        categoria = CASE WHEN ? IN ('', 'SIN CATEGORÍA') THEN COALESCE(NULLIF(categoria, ''), ?) ELSE ? END,
+                        subcategoria = COALESCE(NULLIF(?, ''), subcategoria),
+                        sub_subcategoria = COALESCE(NULLIF(?, ''), sub_subcategoria),
+                        categoria_ruta = CASE WHEN NULLIF(?, '') IS NOT NULL OR COALESCE(NULLIF(subcategoria, ''), '') = '' THEN ? ELSE categoria_ruta END,
+                        categoria_slug = CASE WHEN ? IN ('', 'sin-categoria') THEN COALESCE(NULLIF(categoria_slug, ''), ?) ELSE ? END,
+                        subcategoria_slug = COALESCE(NULLIF(?, ''), subcategoria_slug),
+                        sub_subcategoria_slug = COALESCE(NULLIF(?, ''), sub_subcategoria_slug),
+                        categoria_niveles = CASE WHEN NULLIF(?, '') IS NOT NULL OR COALESCE(NULLIF(subcategoria, ''), '') = '' THEN ? ELSE categoria_niveles END,
+                        nivel_profundidad = CASE WHEN ? > COALESCE(nivel_profundidad, 1) THEN ? ELSE COALESCE(nivel_profundidad, ?) END,
                         imagenes_galeria = ?,
                         marca = COALESCE(NULLIF(?, ''), marca),
                         stock = 1,
@@ -370,15 +441,15 @@ def consolidar_productos(todos_los_productos: List[Dict], db_path: Optional[str]
                     producto.get('variante', ''),
                     has_variants_flag,
                     json.dumps(merged_variantes, ensure_ascii=False),
-                    categoria,
+                    categoria, categoria, categoria,
                     subcategoria,
                     sub_subcategoria,
-                    categoria_ruta,
-                    categoria_slug,
+                    subcategoria, categoria_ruta,
+                    categoria_slug, categoria_slug, categoria_slug,
                     subcategoria_slug,
                     sub_subcategoria_slug,
-                    categoria_niveles,
-                    nivel_profundidad,
+                    subcategoria, categoria_niveles,
+                    nivel_profundidad, nivel_profundidad, nivel_profundidad,
                     json.dumps(merged_galeria, ensure_ascii=False),
                     producto.get('marca', ''),
                     ahora,

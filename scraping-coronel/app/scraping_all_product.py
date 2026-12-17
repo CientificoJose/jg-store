@@ -1,5 +1,6 @@
 from colorama import Fore, Style
 from .scraping_product import scraping_product, esperar_subida_imagenes
+from app.core.browser import instalar_interceptor_api
 from app.core.logger import registrar_error
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -40,10 +41,10 @@ def _reciclar_pestana(driver, target_url):
         except Exception:
             pass
 
-        # Usar CDP Target.createTarget evita hablar con la pestaña crasheada
+        # Usar CDP Target.createTarget en about:blank para poder instalar el interceptor XHR antes de navegar
         new_handle = None
         try:
-            res = driver.execute_cdp_cmd("Target.createTarget", {"url": target_url})
+            res = driver.execute_cdp_cmd("Target.createTarget", {"url": "about:blank"})
             target_id = res.get("targetId")
             if target_id:
                 new_handle = target_id
@@ -55,6 +56,7 @@ def _reciclar_pestana(driver, target_url):
             new_handle = driver.current_window_handle
 
         driver.switch_to.window(new_handle)
+        instalar_interceptor_api(driver)
         for h in old_handles:
             if h != new_handle:
                 try:

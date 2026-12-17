@@ -177,9 +177,11 @@ def generar_slug(texto):
     norm = unicodedata.normalize('NFKD', str(texto)).encode('ascii', 'ignore').decode('utf-8')
     return re.sub(r'[^a-z0-9]+', '-', norm.lower()).strip('-')
 
+from app.core.browser import instalar_interceptor_api
 from app.core.db import (
     inicializar_bd as core_inicializar_bd,
     obtener_codigo_barra as core_obtener_codigo_barra,
+    obtener_metadatos_producto as core_obtener_metadatos_producto,
     consolidar_productos as core_consolidar_productos
 )
 
@@ -344,7 +346,25 @@ def scraping_product(driver, max_retries=3, wait_time=10):
         print(f"{Fore.YELLOW}ℹ️ 0 productos detectados en la página. Fin de la categoría.{Style.RESET_ALL}")
         return [], categoria_principal, scraping_product.db_path
 
-    print(f"{Fore.CYAN}📦 Extraídos instantáneamente {total_products} productos en el listado.{Style.RESET_ALL}")
+    # Leer metadatos interceptados del JSON/XHR de Coronel (rubro/subrubro/marca)
+    instalar_interceptor_api(driver)
+    api_items = {}
+    try:
+        api_items = driver.execute_script("return window.__coronel_api_items__ || {};") or {}
+        if not getattr(scraping_product, '_api_sample_logged', False):
+            sample = driver.execute_script("return window.__coronel_api_sample__ || null;")
+            if sample:
+                scraping_product._api_sample_logged = True
+                print(
+                    f"{Fore.CYAN}🔎 [API JSON] Interceptado endpoint ({sample.get('count', 0)} items): {sample.get('url', '')}\n"
+                    f"   Claves: {sample.get('keys', [])}\n"
+                    f"   Muestra: {sample.get('first', '')[:600]}{Style.RESET_ALL}",
+                    flush=True
+                )
+    except Exception:
+        api_items = {}
+
+    print(f"{Fore.CYAN}📦 Extraídos instantáneamente {total_products} productos en el listado (API cache: {len(api_items)}).{Style.RESET_ALL}")
 
     # Márgenes activos (por defecto 40% detal y 18% mayor)
     margen_detal = getattr(scraping_product, 'margen_minorista', 40.0)
@@ -644,6 +664,31 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                     prod_sub_sub = l
                     break
 
+        # Enriquecer con JSON/XHR interceptado de Coronel (sin abrir app-articulo)
+        if api_items and (not prod_sub or not prod_sub_sub or not prod_marca or prod_cat in ("", "SIN CATEGORÍA")):
+            norm_api_key = re.sub(r'[^A-Z0-9]', '', code.upper())
+            api_meta = api_items.get(norm_api_key)
+            if not api_meta:
+                api_meta = api_items.get(re.sub(r'[^A-Z0-9]', '', raw_code.upper()))
+            if api_meta:
+                if prod_cat in ("", "SIN CATEGORÍA") and api_meta.get('categoria'):
+                    prod_cat = api_meta['categoria'].strip().upper()
+                if not prod_sub and api_meta.get('subcategoria'):
+                    prod_sub = api_meta['subcategoria'].strip().upper()
+                if not prod_sub_sub and api_meta.get('sub_subcategoria'):
+                    prod_sub_sub = api_meta['sub_subcategoria'].strip().upper()
+                if not prod_marca and api_meta.get('marca'):
+                    prod_marca = api_meta['marca'].strip().upper()
+
+        # Código de barras y fallback de metadatos precargados en SQLite (Excel o scrape previo)
+        db_meta = core_obtener_metadatos_producto(code, scraping_product.db_path) if scraping_product.db_path else {}
+        if not prod_sub and db_meta.get('subcategoria'):
+            prod_sub = db_meta['subcategoria'].strip().upper()
+        if not prod_sub_sub and db_meta.get('sub_subcategoria'):
+            prod_sub_sub = db_meta['sub_subcategoria'].strip().upper()
+        if not prod_marca and db_meta.get('marca'):
+            prod_marca = db_meta['marca'].strip().upper()
+
         # Construir jerarquía completa
         niveles_producto = [p for p in [prod_cat, prod_sub, prod_sub_sub, prod_marca] if p]
         categoria_ruta = " > ".join(niveles_producto) if niveles_producto else prod_cat
@@ -679,8 +724,8 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                 _img_executor.submit(_descargar_imagen_async, image_url, img_path, supabase_img_name, scraping_product.db_path)
             )
 
-        # Código de barras
-        codigo_barra = obtener_codigo_barra(code, scraping_product.db_path) if scraping_product.db_path else ""
+        # Código de barras (ya leído junto con metadatos arriba)
+        codigo_barra = db_meta.get('codigo_barra', '')
 
         product_data = {
             'codigo': code,

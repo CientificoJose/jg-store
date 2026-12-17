@@ -69,7 +69,7 @@ const SYNONYM_FAMILIES: SynonymFamily[] = [
     concept: 'Computación, Notebooks y Oficina',
     keywords: ['computadora', 'computadoras', 'notebook', 'notebooks', 'laptop', 'laptops', 'pc', 'ordenador'],
     targetTerms: ['notebook', 'usb', 'mochila', 'antirrobo', 'escritorio', 'led'],
-    categorySlugs: ['electro', 'mochilas-maletines']
+    categorySlugs: ['electro', 'mochilas-y-maletines', 'mochilas-maletines']
   },
   {
     concept: 'Audio, Música y Sonido',
@@ -81,13 +81,13 @@ const SYNONYM_FAMILIES: SynonymFamily[] = [
     concept: 'Bazar, Termos y Cafetería',
     keywords: ['mate', 'mates', 'termo', 'termos', 'cafe', 'cafetera', 'te', 'infusion', 'desayuno', 'botella', 'botellas'],
     targetTerms: ['termo', 'termos', 'botella', 'bazar', 'cuenco', 'cocina', 'vajilla'],
-    categorySlugs: ['bazar-cocina']
+    categorySlugs: ['bazar-y-cocina', 'bazar-cocina']
   },
   {
     concept: 'Cocina, Vajilla y Hogar',
     keywords: ['cocina', 'vajilla', 'vaso', 'vasos', 'plato', 'platos', 'taza', 'tazas', 'recipiente', 'recipientes', 'tupper'],
     targetTerms: ['bazar', 'cocina', 'vajilla', 'recipiente', 'cuenco'],
-    categorySlugs: ['bazar-cocina', 'deco-organizacion-hogar']
+    categorySlugs: ['bazar-y-cocina', 'bazar-cocina', 'deco-organizacion-hogar', 'deco-y-organizacion-hogar']
   },
   {
     concept: 'Librería, Cuadernos y Escuela',
@@ -96,7 +96,7 @@ const SYNONYM_FAMILIES: SynonymFamily[] = [
       'biromes', 'lapiz', 'lapices', 'hoja', 'hojas', 'carpeta', 'carpetas', 'cartuchera', 'cartucheras'
     ],
     targetTerms: ['libreria', 'cuaderno', 'cuadernos', 'marcador', 'marcadores', 'papeleria', 'lettering', 'a4'],
-    categorySlugs: ['libreria', 'cartucheras-carpetas']
+    categorySlugs: ['libreria', 'cartucheras-y-carpetas', 'cartucheras-carpetas']
   },
   {
     concept: 'Juguetería, Juegos y Niños',
@@ -126,7 +126,7 @@ const SYNONYM_FAMILIES: SynonymFamily[] = [
     concept: 'Mochilas, Billeteras y Marroquinería',
     keywords: ['mochila', 'mochilas', 'bolso', 'bolsos', 'billetera', 'billeteras', 'cartera', 'carteras', 'valija', 'valijas', 'viaje'],
     targetTerms: ['mochila', 'mochilas', 'marroquineria', 'billetera', 'billeteras', 'rfid', 'antirrobo'],
-    categorySlugs: ['mochilas-maletines', 'marroquineria', 'articulos-viaje']
+    categorySlugs: ['mochilas-y-maletines', 'mochilas-maletines', 'marroquineria', 'articulos-para-viaje', 'articulos-viaje']
   },
   {
     concept: 'Aromatización y Velas',
@@ -138,7 +138,7 @@ const SYNONYM_FAMILIES: SynonymFamily[] = [
     concept: 'Arte y Manualidades',
     keywords: ['pintura', 'pinturas', 'pincel', 'pinceles', 'acrilico', 'acrilicos', 'arte', 'dibujo', 'manualidades'],
     targetTerms: ['arte', 'pinturas', 'acrilicos', 'manualidades', 'pigmentacion'],
-    categorySlugs: ['arte-manualidades']
+    categorySlugs: ['arte-y-manualidades', 'arte-manualidades']
   },
   {
     concept: 'Mascotas',
@@ -251,8 +251,36 @@ export function performSmartSearch(
   });
 
   if (exactMatches.length > 0) {
+    // Ordenar por relevancia: título > sub-subcategoría > subcategoría > marca > SKU > descripción/tags
+    const rankedMatches = [...exactMatches].sort((a, b) => {
+      const scoreOf = (p: StoreProduct) => {
+        let s = 0;
+        const name = normalizeText(p.name);
+        const sub = normalizeText(p.subcategory_name || '');
+        const subSub = normalizeText(p.sub_subcategory_name || '');
+        const brand = normalizeText(p.brand || '');
+        const sku = normalizeText(p.sku);
+        const desc = normalizeText(p.description);
+        if (name === normalizedQuery) s += 200;
+        else if (name.includes(normalizedQuery)) s += 120;
+        if (sku === normalizedQuery) s += 180;
+        if (subSub && subSub.includes(normalizedQuery)) s += 90;
+        if (sub && sub.includes(normalizedQuery)) s += 75;
+        if (brand && brand.includes(normalizedQuery)) s += 60;
+        for (const t of queryTokens) {
+          if (name.includes(t)) s += 40;
+          if (subSub.includes(t)) s += 30;
+          if (sub.includes(t)) s += 25;
+          if (brand.includes(t)) s += 20;
+          if (desc.includes(t)) s += 8;
+        }
+        return s;
+      };
+      return scoreOf(b) - scoreOf(a);
+    });
+
     return {
-      products: exactMatches,
+      products: rankedMatches,
       metadata: {
         matchType: 'exact',
         originalQuery: raw
