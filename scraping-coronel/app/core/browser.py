@@ -10,6 +10,7 @@ CORONEL_API_INTERCEPTOR_JS = r"""
   window.__coronel_interceptor_installed__ = true;
   window.__coronel_api_items__ = window.__coronel_api_items__ || {};
   window.__coronel_api_sample__ = window.__coronel_api_sample__ || null;
+  window.__coronel_api_debug__ = window.__coronel_api_debug__ || [];
 
   function normKey(v) {
     return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -49,14 +50,29 @@ CORONEL_API_INTERCEPTOR_JS = r"""
     return null;
   }
 
-  function ingestPayload(url, text) {
+  function ingestPayload(url, raw) {
     try {
-      if (!text || text.length < 20) return;
-      var trimmed = text.trim();
-      if (trimmed[0] !== '{' && trimmed[0] !== '[') return;
-      var parsed = JSON.parse(trimmed);
+      var parsed = null;
+      if (typeof raw === 'string') {
+        if (!raw || raw.length < 20) return;
+        var trimmed = raw.trim();
+        if (trimmed[0] !== '{' && trimmed[0] !== '[') return;
+        parsed = JSON.parse(trimmed);
+      } else if (raw && typeof raw === 'object') {
+        parsed = raw;
+      } else {
+        return;
+      }
       var arr = findArticleArray(parsed, 0);
-      if (!arr || arr.length === 0) return;
+      if (!arr || arr.length === 0) {
+        if (window.__coronel_api_debug__.length < 10) {
+          var topKeys = Array.isArray(parsed)
+            ? ['Array(' + parsed.length + ')', parsed[0] && typeof parsed[0] === 'object' ? Object.keys(parsed[0]).slice(0, 12).join(',') : typeof parsed[0]]
+            : Object.keys(parsed).slice(0, 15);
+          window.__coronel_api_debug__.push({ url: String(url || '').slice(0, 160), keys: topKeys });
+        }
+        return;
+      }
 
       // Evitar acumulación infinita de RAM en scrapings largos
       var store = window.__coronel_api_items__;
@@ -120,8 +136,12 @@ CORONEL_API_INTERCEPTOR_JS = r"""
     XMLHttpRequest.prototype.send = function() {
       this.addEventListener('load', function() {
         try {
-          if (this.status >= 200 && this.status < 300 && (!this.responseType || this.responseType === 'text')) {
-            ingestPayload(this.__coronel_url__, this.responseText);
+          if (this.status >= 200 && this.status < 300) {
+            if (!this.responseType || this.responseType === 'text') {
+              ingestPayload(this.__coronel_url__, this.responseText);
+            } else if (this.responseType === 'json') {
+              ingestPayload(this.__coronel_url__, this.response);
+            }
           }
         } catch (e) {}
       });

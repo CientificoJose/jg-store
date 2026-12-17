@@ -361,6 +361,11 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                     f"   Muestra: {sample.get('first', '')[:600]}{Style.RESET_ALL}",
                     flush=True
                 )
+            else:
+                dbg = driver.execute_script("return window.__coronel_api_debug__ || [];") or []
+                if dbg:
+                    scraping_product._api_sample_logged = True
+                    print(f"{Fore.YELLOW}🔎 [API JSON DEBUG] Respuestas vistas sin match: {dbg}{Style.RESET_ALL}", flush=True)
     except Exception:
         api_items = {}
 
