@@ -22,7 +22,7 @@ import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 from concurrent.futures import ThreadPoolExecutor, wait as futures_wait
-_img_executor = ThreadPoolExecutor(max_workers=6)
+_img_executor = ThreadPoolExecutor(max_workers=4)
 _pending_img_futures = []
 
 _raw_supa_url = os.getenv("NEXT_PUBLIC_SUPABASE_URL", "https://jg-store-bd.press-cloud.com")
@@ -48,8 +48,10 @@ SUPABASE_SERVICE_KEY = os.getenv(
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE3ODkwNTU2NzQsImV4cCI6MTg5MzQ1NjAwMCwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlzcyI6InN1cGFiYXNlIn0.P5JT7GeyL83BMSwCLkSCqIY9TIo2VGxv86tlYwXXZ2A"
 )
 
-# Control para extracción en profundidad (desactivado por defecto para evitar memory leak / tab crashed de Angular app-articulo en Chrome 159)
-DEEP_SCRAPE_PRODUCTS = os.getenv("DEEP_SCRAPE_PRODUCTS", "false").lower() in ["true", "1", "t", "s"]
+# Extracción en profundidad activa por defecto para capturar breadcrumb exacto (subcategoría/marca) y galería completa.
+# Para evitar memory leak / tab crashed de Angular app-articulo, se recicla la pestaña cada N fichas.
+DEEP_SCRAPE_PRODUCTS = os.getenv("DEEP_SCRAPE_PRODUCTS", "true").lower() in ["true", "1", "t", "s"]
+RECYCLE_TAB_EVERY_N_PRODUCTS = max(3, int(os.getenv("RECYCLE_TAB_EVERY_N_PRODUCTS", "8")))
 
 def _subir_a_supabase_storage(content: bytes, filename: str) -> str:
     """Sube bytes de imagen directamente a Supabase Storage (bucket products)"""
@@ -177,7 +179,7 @@ def generar_slug(texto):
     norm = unicodedata.normalize('NFKD', str(texto)).encode('ascii', 'ignore').decode('utf-8')
     return re.sub(r'[^a-z0-9]+', '-', norm.lower()).strip('-')
 
-from app.core.browser import instalar_interceptor_api
+from app.core.browser import reciclar_pestana
 from app.core.db import (
     inicializar_bd as core_inicializar_bd,
     obtener_codigo_barra as core_obtener_codigo_barra,
@@ -346,30 +348,14 @@ def scraping_product(driver, max_retries=3, wait_time=10):
         print(f"{Fore.YELLOW}ℹ️ 0 productos detectados en la página. Fin de la categoría.{Style.RESET_ALL}")
         return [], categoria_principal, scraping_product.db_path
 
-    # Leer metadatos interceptados del JSON/XHR de Coronel (rubro/subrubro/marca)
-    instalar_interceptor_api(driver)
-    api_items = {}
-    try:
-        api_items = driver.execute_script("return window.__coronel_api_items__ || {};") or {}
-        if not getattr(scraping_product, '_api_sample_logged', False):
-            sample = driver.execute_script("return window.__coronel_api_sample__ || null;")
-            if sample:
-                scraping_product._api_sample_logged = True
-                print(
-                    f"{Fore.CYAN}🔎 [API JSON] Interceptado endpoint ({sample.get('count', 0)} items): {sample.get('url', '')}\n"
-                    f"   Claves: {sample.get('keys', [])}\n"
-                    f"   Muestra: {sample.get('first', '')[:600]}{Style.RESET_ALL}",
-                    flush=True
-                )
-            else:
-                dbg = driver.execute_script("return window.__coronel_api_debug__ || [];") or []
-                if dbg:
-                    scraping_product._api_sample_logged = True
-                    print(f"{Fore.YELLOW}🔎 [API JSON DEBUG] Respuestas vistas sin match: {dbg}{Style.RESET_ALL}", flush=True)
-    except Exception:
-        api_items = {}
+    print(f"{Fore.CYAN}📦 Extraídos instantáneamente {total_products} productos en el listado.{Style.RESET_ALL}", flush=True)
 
-    print(f"{Fore.CYAN}📦 Extraídos instantáneamente {total_products} productos en el listado (API cache: {len(api_items)}).{Style.RESET_ALL}")
+    # Guardar URL de la página actual del listado para reciclar pestaña cada N fichas y auto-recuperar si crashea
+    try:
+        list_url = driver.current_url
+    except Exception:
+        list_url = ""
+    deep_visits_since_recycle = 0
 
     # Márgenes activos (por defecto 40% detal y 18% mayor)
     margen_detal = getattr(scraping_product, 'margen_minorista', 40.0)
@@ -622,8 +608,14 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                 except Exception as e:
                     err_msg = str(e).lower()
                     if "tab crashed" in err_msg or "invalid session" in err_msg or "disconnected" in err_msg:
-                        scraping_product.last_partial_products = list(products)
-                        raise
+                        print(Fore.YELLOW + f"🔄 [AUTO-RECUPERACIÓN] tab crashed en ficha {code} ({index + 1}/{total_products}). Reciclando pestaña..." + Style.RESET_ALL, flush=True)
+                        if list_url and reciclar_pestana(driver, list_url):
+                            entrado_a_detalle = False
+                            deep_visits_since_recycle = 0
+                            print(Fore.GREEN + f"✔ Pestaña recuperada tras fallo en {code}; continuando página..." + Style.RESET_ALL, flush=True)
+                        else:
+                            scraping_product.last_partial_products = list(products)
+                            raise
                     pass
                 finally:
                     # 3. Regresar siempre a la grilla de productos si entramos al detalle o la URL cambió
@@ -631,34 +623,60 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                     try:
                         curr_url = driver.current_url.lower()
                     except Exception:
-                        pass
+                        curr_url = ""
                     if entrado_a_detalle or "articulo" in curr_url:
-                        try:
-                            driver.execute_script("window.history.back();")
-                            def en_listado_productos(d):
-                                return len(d.find_elements(By.CSS_SELECTOR, ".col-art .card-product, .itemsBlock")) > 0
+                        deep_visits_since_recycle += 1
+                        debe_reciclar = (
+                            list_url
+                            and deep_visits_since_recycle >= RECYCLE_TAB_EVERY_N_PRODUCTS
+                            and index + 1 < total_products
+                        )
+                        if debe_reciclar:
+                            if reciclar_pestana(driver, list_url):
+                                deep_visits_since_recycle = 0
+                                print(Fore.CYAN + f"🧹 [MEMORIA] Pestaña reciclada tras {RECYCLE_TAB_EVERY_N_PRODUCTS} fichas ({index + 1}/{total_products})." + Style.RESET_ALL, flush=True)
+                            else:
+                                try:
+                                    driver.execute_script("window.history.back();")
+                                except Exception:
+                                    pass
+                        else:
                             try:
-                                WebDriverWait(driver, 5).until(en_listado_productos)
+                                driver.execute_script("window.history.back();")
+                                def en_listado_productos(d):
+                                    return len(d.find_elements(By.CSS_SELECTOR, ".col-art .card-product, .itemsBlock")) > 0
+                                try:
+                                    WebDriverWait(driver, 5).until(en_listado_productos)
+                                except Exception:
+                                    driver.execute_script("""
+                                        const back = document.querySelector('app-articulo #breadcrumb .breadcrumb-item:first-child') || 
+                                                     document.querySelector('.breadcrumb-item');
+                                        if (back) back.click();
+                                    """)
+                                    WebDriverWait(driver, 4).until(en_listado_productos)
+                                time.sleep(0.25)
                             except Exception:
-                                driver.execute_script("""
-                                    const back = document.querySelector('app-articulo #breadcrumb .breadcrumb-item:first-child') || 
-                                                 document.querySelector('.breadcrumb-item');
-                                    if (back) back.click();
-                                """)
-                                WebDriverWait(driver, 4).until(en_listado_productos)
-                            time.sleep(0.3)
-                        except Exception:
-                            time.sleep(0.5)
+                                # Si history.back() falló o se colgó, intentar reciclar directo al listado
+                                if list_url and reciclar_pestana(driver, list_url):
+                                    deep_visits_since_recycle = 0
+                                else:
+                                    time.sleep(0.5)
             except Exception as e:
                 err_msg = str(e).lower()
                 if "tab crashed" in err_msg or "invalid session" in err_msg or "disconnected" in err_msg:
-                    raise
-                try:
-                    if "articulo" in driver.current_url.lower():
-                        driver.execute_script("window.history.back();")
-                        time.sleep(0.5)
-                except Exception:
-                    pass
+                    if list_url and reciclar_pestana(driver, list_url):
+                        deep_visits_since_recycle = 0
+                        print(Fore.GREEN + f"✔ Pestaña recuperada tras crash externo en {code}; continuando página..." + Style.RESET_ALL, flush=True)
+                    else:
+                        scraping_product.last_partial_products = list(products)
+                        raise
+                else:
+                    try:
+                        if "articulo" in driver.current_url.lower():
+                            driver.execute_script("window.history.back();")
+                            time.sleep(0.5)
+                    except Exception:
+                        pass
 
         # Determinar línea (Nivel 3) si no vino del breadcrumb
         if not prod_sub_sub and lineas_sidebar:
@@ -668,22 +686,6 @@ def scraping_product(driver, max_retries=3, wait_time=10):
                 if l in desc_upper or l_base in desc_upper:
                     prod_sub_sub = l
                     break
-
-        # Enriquecer con JSON/XHR interceptado de Coronel (sin abrir app-articulo)
-        if api_items and (not prod_sub or not prod_sub_sub or not prod_marca or prod_cat in ("", "SIN CATEGORÍA")):
-            norm_api_key = re.sub(r'[^A-Z0-9]', '', code.upper())
-            api_meta = api_items.get(norm_api_key)
-            if not api_meta:
-                api_meta = api_items.get(re.sub(r'[^A-Z0-9]', '', raw_code.upper()))
-            if api_meta:
-                if prod_cat in ("", "SIN CATEGORÍA") and api_meta.get('categoria'):
-                    prod_cat = api_meta['categoria'].strip().upper()
-                if not prod_sub and api_meta.get('subcategoria'):
-                    prod_sub = api_meta['subcategoria'].strip().upper()
-                if not prod_sub_sub and api_meta.get('sub_subcategoria'):
-                    prod_sub_sub = api_meta['sub_subcategoria'].strip().upper()
-                if not prod_marca and api_meta.get('marca'):
-                    prod_marca = api_meta['marca'].strip().upper()
 
         # Código de barras y fallback de metadatos precargados en SQLite (Excel o scrape previo)
         db_meta = core_obtener_metadatos_producto(code, scraping_product.db_path) if scraping_product.db_path else {}

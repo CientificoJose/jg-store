@@ -1,173 +1,66 @@
 import os
+import time
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
 
-# Interceptor pasivo y liviano para capturar JSON de artículos (rubro/subrubro/marca)
-# sin abrir app-articulo ni activar performance logs pesados.
-CORONEL_API_INTERCEPTOR_JS = r"""
-(function() {
-  if (window.__coronel_interceptor_installed__) return;
-  window.__coronel_interceptor_installed__ = true;
-  window.__coronel_api_items__ = window.__coronel_api_items__ || {};
-  window.__coronel_api_sample__ = window.__coronel_api_sample__ || null;
-  window.__coronel_api_debug__ = window.__coronel_api_debug__ || [];
 
-  function normKey(v) {
-    return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  }
-
-  function pickText(obj, keys) {
-    if (!obj || typeof obj !== 'object') return '';
-    for (var i = 0; i < keys.length; i++) {
-      var val = obj[keys[i]];
-      if (val == null) continue;
-      if (typeof val === 'string' && val.trim()) return val.trim();
-      if (typeof val === 'object') {
-        var nested = val.descripcion || val.nombre || val.name || val.desc || val.titulo || val.label || val.denominacion;
-        if (typeof nested === 'string' && nested.trim()) return nested.trim();
-      }
-    }
-    return '';
-  }
-
-  function findArticleArray(data, depth) {
-    if (!data || depth > 4) return null;
-    if (Array.isArray(data) && data.length > 0 && typeof data[0] === 'object' && data[0] !== null) {
-      var f = data[0];
-      if (f.codigo || f.cod || f.codigoArticulo || f.codArt || f.artCod || f.sku || f.Codigo || f.CodigoArticulo || f.idArticulo) {
-        return data;
-      }
-    }
-    if (typeof data === 'object' && !Array.isArray(data)) {
-      var candidates = ['data', 'items', 'content', 'articulos', 'productos', 'result', 'results', 'rows', 'list', 'lista', 'records', 'Articulos', 'Data', 'Items'];
-      for (var i = 0; i < candidates.length; i++) {
-        if (data[candidates[i]]) {
-          var found = findArticleArray(data[candidates[i]], depth + 1);
-          if (found) return found;
-        }
-      }
-    }
-    return null;
-  }
-
-  function ingestPayload(url, raw) {
-    try {
-      var parsed = null;
-      if (typeof raw === 'string') {
-        if (!raw || raw.length < 20) return;
-        var trimmed = raw.trim();
-        if (trimmed[0] !== '{' && trimmed[0] !== '[') return;
-        parsed = JSON.parse(trimmed);
-      } else if (raw && typeof raw === 'object') {
-        parsed = raw;
-      } else {
-        return;
-      }
-      var arr = findArticleArray(parsed, 0);
-      if (!arr || arr.length === 0) {
-        if (window.__coronel_api_debug__.length < 10) {
-          var topKeys = Array.isArray(parsed)
-            ? ['Array(' + parsed.length + ')', parsed[0] && typeof parsed[0] === 'object' ? Object.keys(parsed[0]).slice(0, 12).join(',') : typeof parsed[0]]
-            : Object.keys(parsed).slice(0, 15);
-          window.__coronel_api_debug__.push({ url: String(url || '').slice(0, 160), keys: topKeys });
-        }
-        return;
-      }
-
-      // Evitar acumulación infinita de RAM en scrapings largos
-      var store = window.__coronel_api_items__;
-      if (Object.keys(store).length > 1000) {
-        window.__coronel_api_items__ = {};
-        store = window.__coronel_api_items__;
-      }
-
-      if (!window.__coronel_api_sample__) {
-        try {
-          window.__coronel_api_sample__ = {
-            url: String(url || '').slice(0, 200),
-            count: arr.length,
-            keys: Object.keys(arr[0]).slice(0, 60),
-            first: JSON.stringify(arr[0]).slice(0, 1400)
-          };
-        } catch (e) {}
-      }
-
-      for (var i = 0; i < arr.length; i++) {
-        var it = arr[i];
-        if (!it || typeof it !== 'object') continue;
-        var rawCode = it.codigo || it.cod || it.codigoArticulo || it.codArt || it.artCod || it.sku || it.Codigo || it.CodigoArticulo || '';
-        var key = normKey(rawCode);
-        if (!key) continue;
-        store[key] = {
-          categoria: pickText(it, ['categoria', 'Categoria', 'cat', 'departamento', 'Departamento', 'seccion', 'nombreCategoria', 'categoriaDescripcion', 'categoriaNombre', 'descCategoria', 'catDesc', 'rubroPadre']),
-          subcategoria: pickText(it, ['subcategoria', 'subCategoria', 'SubCategoria', 'sub_categoria', 'rubro', 'Rubro', 'nombreRubro', 'rubroDescripcion', 'rubroNombre', 'descRubro', 'rubDesc', 'rubroDesc', 'linea', 'Linea']),
-          sub_subcategoria: pickText(it, ['subsubcategoria', 'subSubCategoria', 'SubSubCategoria', 'sub_subcategoria', 'subrubro', 'subRubro', 'SubRubro', 'sub_rubro', 'nombreSubrubro', 'subrubroDescripcion', 'subrubroNombre', 'descSubrubro', 'subRubDesc', 'subrubroDesc', 'sublinea', 'familia', 'Familia', 'grupo', 'Grupo']),
-          marca: pickText(it, ['marca', 'Marca', 'nombreMarca', 'marcaDescripcion', 'marcaNombre', 'descMarca', 'marDesc', 'marcaDesc', 'brand', 'fabricante'])
-        };
-      }
-    } catch (e) {}
-  }
-
-  try {
-    var origFetch = window.fetch;
-    if (origFetch) {
-      window.fetch = function() {
-        var reqUrl = typeof arguments[0] === 'string' ? arguments[0] : (arguments[0] && arguments[0].url) || '';
-        return origFetch.apply(this, arguments).then(function(res) {
-          try {
-            var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
-            if (ct.indexOf('json') !== -1 || ct === '') {
-              res.clone().text().then(function(t) { ingestPayload(reqUrl, t); }).catch(function() {});
-            }
-          } catch (e) {}
-          return res;
-        });
-      };
-    }
-  } catch (e) {}
-
-  try {
-    var origOpen = XMLHttpRequest.prototype.open;
-    var origSend = XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.open = function(method, url) {
-      this.__coronel_url__ = url;
-      return origOpen.apply(this, arguments);
-    };
-    XMLHttpRequest.prototype.send = function() {
-      this.addEventListener('load', function() {
-        try {
-          if (this.status >= 200 && this.status < 300) {
-            if (!this.responseType || this.responseType === 'text') {
-              ingestPayload(this.__coronel_url__, this.responseText);
-            } else if (this.responseType === 'json') {
-              ingestPayload(this.__coronel_url__, this.response);
-            }
-          }
-        } catch (e) {}
-      });
-      return origSend.apply(this, arguments);
-    };
-  } catch (e) {}
-})();
-"""
-
-def instalar_interceptor_api(driver):
-    """Registra el interceptor pasivo XHR/fetch en la pestaña actual y en futuras cargas del documento."""
+def reciclar_pestana(driver, target_url, wait_selector=".col-art .card-product, .itemsBlock", timeout=15):
+    """
+    Abre una pestaña limpia en target_url usando CDP Target.createTarget y cierra la(s) anterior(es)
+    (incluso si la pestaña previa crasheó) para liberar por completo la RAM de Angular.
+    """
     try:
-        driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {
-            "source": CORONEL_API_INTERCEPTOR_JS
-        })
-    except Exception:
-        pass
-    try:
-        driver.execute_script(CORONEL_API_INTERCEPTOR_JS)
-    except Exception:
-        pass
+        old_handles = []
+        try:
+            old_handles = list(driver.window_handles)
+        except Exception:
+            pass
+
+        # Usar CDP Target.createTarget evita comunicarse con una pestaña crasheada
+        new_handle = None
+        try:
+            res = driver.execute_cdp_cmd("Target.createTarget", {"url": target_url or "about:blank"})
+            target_id = res.get("targetId")
+            if target_id:
+                new_handle = target_id
+        except Exception:
+            pass
+
+        if not new_handle:
+            driver.switch_to.new_window('tab')
+            new_handle = driver.current_window_handle
+
+        driver.switch_to.window(new_handle)
+        for h in old_handles:
+            if h != new_handle:
+                try:
+                    driver.switch_to.window(h)
+                    driver.close()
+                except Exception:
+                    pass
+        driver.switch_to.window(new_handle)
+
+        if target_url and driver.current_url != target_url:
+            driver.get(target_url)
+
+        if wait_selector:
+            WebDriverWait(driver, timeout).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, wait_selector))
+            )
+            time.sleep(0.8)
+        return True
+    except Exception as err:
+        print(f"⚠ reciclar_pestana falló: {err}", flush=True)
+        return False
+
 
 def get_chrome_driver(download_dir=None):
     """
     Inicializa y configura una instancia de Selenium WebDriver para Chrome
-    de manera centralizada con opciones optimizadas para el scraping y las descargas.
+    optimizado para deep scraping estable en Docker (sin tab crashed).
     """
     chrome_options = Options()
     chrome_options.page_load_strategy = "eager"
@@ -189,28 +82,30 @@ def get_chrome_driver(download_dir=None):
     chrome_options.add_argument("--mute-audio")
     chrome_options.add_argument("--no-first-run")
     chrome_options.add_argument("--renderer-process-limit=2")
-    chrome_options.add_argument("--js-flags=--max-old-space-size=512")
+    # Evitar que Chrome retenga snapshots completos de páginas previas en RAM al hacer history.back()
+    chrome_options.add_argument("--disable-features=BackForwardCache")
+    chrome_options.add_argument("--js-flags=--max-old-space-size=768")
     chrome_options.add_argument("--disk-cache-size=1")
     chrome_options.add_argument("--media-cache-size=1")
     chrome_options.add_argument("--window-size=1280,800")
     chrome_options.add_argument(
         "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     )
-    
+
     # Configurar directorio de descarga
     if not download_dir:
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         download_dir = os.path.join(base_dir, "productos_coronel")
-        
+
     os.makedirs(download_dir, exist_ok=True)
-    
+
     chrome_options.add_experimental_option("prefs", {
         "download.default_directory": os.path.normpath(download_dir),
         "download.prompt_for_download": False,
         "download.directory_upgrade": True,
         "safebrowsing.enabled": True
     })
-    
+
     driver = webdriver.Chrome(options=chrome_options)
     driver.set_page_load_timeout(35)
     driver.set_script_timeout(30)
@@ -223,8 +118,5 @@ def get_chrome_driver(download_dir=None):
         })
     except Exception:
         pass
-
-    # Instalar interceptor pasivo de respuestas JSON para capturar subcategoría/marca sin abrir fichas
-    instalar_interceptor_api(driver)
 
     return driver

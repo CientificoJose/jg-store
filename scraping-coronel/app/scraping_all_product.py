@@ -1,10 +1,12 @@
 from colorama import Fore, Style
 from .scraping_product import scraping_product, esperar_subida_imagenes
-from app.core.browser import instalar_interceptor_api
+from app.core.browser import reciclar_pestana
+from app.core.db import consolidar_productos
 from app.core.logger import registrar_error
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+import gc
 import time
 
 def boton_esta_deshabilitado(btn):
@@ -33,50 +35,8 @@ def boton_esta_deshabilitado(btn):
         return True
 
 def _reciclar_pestana(driver, target_url):
-    """Abre una pestaña limpia en target_url y cierra la anterior (incluso si la anterior crasheó)."""
-    try:
-        old_handles = []
-        try:
-            old_handles = list(driver.window_handles)
-        except Exception:
-            pass
-
-        # Usar CDP Target.createTarget en about:blank para poder instalar el interceptor XHR antes de navegar
-        new_handle = None
-        try:
-            res = driver.execute_cdp_cmd("Target.createTarget", {"url": "about:blank"})
-            target_id = res.get("targetId")
-            if target_id:
-                new_handle = target_id
-        except Exception:
-            pass
-
-        if not new_handle:
-            driver.switch_to.new_window('tab')
-            new_handle = driver.current_window_handle
-
-        driver.switch_to.window(new_handle)
-        instalar_interceptor_api(driver)
-        for h in old_handles:
-            if h != new_handle:
-                try:
-                    driver.switch_to.window(h)
-                    driver.close()
-                except Exception:
-                    pass
-        driver.switch_to.window(new_handle)
-
-        if target_url and driver.current_url != target_url:
-            driver.get(target_url)
-
-        WebDriverWait(driver, 15).until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, ".col-art .card-product, .itemsBlock"))
-        )
-        time.sleep(1.0)
-        return True
-    except Exception as err:
-        print(Fore.YELLOW + f"⚠ _reciclar_pestana falló: {err}" + Fore.RESET, flush=True)
-        return False
+    """Wrapper hacia app.core.browser.reciclar_pestana."""
+    return reciclar_pestana(driver, target_url)
 
 
 def scraping_all_product(driver):
@@ -147,12 +107,25 @@ def scraping_all_product(driver):
             
         all_products.extend(current_products)
 
-        # Liberar caché de red y heap JS de Chrome entre páginas
+        # Drenar subida de imágenes y guardar checkpoint en SQLite al final de cada página
+        # para no acumular RAM ni perder avance si se detiene el proceso.
+        try:
+            esperar_subida_imagenes()
+        except Exception:
+            pass
+        if db_path and current_products:
+            try:
+                consolidar_productos(current_products, db_path)
+            except Exception as cp_err:
+                print(Fore.YELLOW + f"⚠ Checkpoint SQLite página {page_number} omitido: {cp_err}" + Fore.RESET, flush=True)
+
+        # Liberar caché de red, heap JS de Chrome y memoria de Python entre páginas
         try:
             driver.execute_cdp_cmd("Network.clearBrowserCache", {})
             driver.execute_cdp_cmd("HeapProfiler.collectGarbage", {})
         except Exception:
             pass
+        gc.collect()
         
         try:
             current_url = driver.current_url
@@ -236,7 +209,7 @@ def scraping_all_product(driver):
                 WebDriverWait(driver, 14).until(next_page_loaded)
                 time.sleep(1.5)  # Estabilización tras cargar la nueva página
                 page_number += 1
-                if page_number % 2 == 1 and driver.current_url != current_url:
+                if driver.current_url != current_url:
                     if _reciclar_pestana(driver, driver.current_url):
                         print(Fore.CYAN + f"🧹 [MEMORIA] Pestaña reciclada en página {page_number} para evitar tab crashed." + Fore.RESET, flush=True)
             except Exception:
