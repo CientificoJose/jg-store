@@ -175,10 +175,17 @@ export async function fetchStoreProductsWithMeta(
           has_variants: Boolean(item.has_variants || (Array.isArray(item.product_variants) && item.product_variants.length > 0)),
           product_variants: Array.isArray(item.product_variants) ? item.product_variants : [],
           unit: item.unit || 'unidad',
-          brand: item.brand,
+          brand:
+            !item.brand || /coronel/i.test(String(item.brand))
+              ? 'JG Selección'
+              : item.brand,
           featured: Boolean(item.featured),
           is_seasonal: Boolean(item.is_seasonal),
-          tags: item.tags || []
+          tags: Array.isArray(item.tags)
+            ? item.tags.map((t: any) =>
+                typeof t === 'string' && /coronel/i.test(t) ? 'JG Selección' : t
+              )
+            : []
         }));
 
         // Solo guardar en caché global cuando se cargó el catálogo completo (sin limit parcial)

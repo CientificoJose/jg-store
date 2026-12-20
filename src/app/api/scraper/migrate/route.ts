@@ -523,17 +523,22 @@ export async function POST(request: NextRequest) {
           'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80';
       }
 
-      // --- MARCA AUTÉNTICA (DESDE NIVEL 4 O CAMPO MARCA) ---
-      let cleanBrand = '';
+      // --- MARCA AUTÉNTICA (DESDE NIVEL 4 O CAMPO MARCA, NUNCA EXPONER NOMBRE DEL PROVEEDOR) ---
+      const sanitizePublicBrand = (raw?: string | null): string => {
+        const val = (raw || '').trim();
+        if (!val || /coronel/i.test(val)) return 'JG Selección';
+        return val;
+      };
+
+      let rawBrand = '';
       if (p.marca && typeof p.marca === 'string' && p.marca.trim()) {
-        cleanBrand = p.marca.trim();
+        rawBrand = p.marca.trim();
       } else if (levels.length > 3 && levels[3]) {
-        cleanBrand = levels[3].trim();
+        rawBrand = levels[3].trim();
       } else if (p.brand && typeof p.brand === 'string') {
-        cleanBrand = p.brand.trim();
-      } else {
-        cleanBrand = p.variante ? `Coronel (${p.variante})` : 'Coronel';
+        rawBrand = p.brand.trim();
       }
+      const cleanBrand = sanitizePublicBrand(rawBrand);
 
       const productPayload: Record<string, any> = {
         sku,
@@ -576,10 +581,19 @@ export async function POST(request: NextRequest) {
         const finalSubSubSlug = subSub?.slug || existing.sub_subcategory_slug || null;
         const finalSubSubName = subSub?.name || existing.sub_subcategory_name || null;
         const existingBrand = typeof existing.brand === 'string' ? existing.brand.trim() : '';
-        const isGenericIncomingBrand = !cleanBrand || cleanBrand === 'Coronel' || cleanBrand.startsWith('Coronel (');
-        const isRealExistingBrand = Boolean(existingBrand && existingBrand !== 'Coronel' && !existingBrand.startsWith('Coronel ('));
+        const isGenericIncomingBrand =
+          !cleanBrand ||
+          cleanBrand === 'JG Selección' ||
+          /coronel/i.test(cleanBrand);
+        const isRealExistingBrand = Boolean(
+          existingBrand &&
+            existingBrand !== 'JG Selección' &&
+            !/coronel/i.test(existingBrand)
+        );
         const finalBrand = isGenericIncomingBrand && isRealExistingBrand ? existingBrand : cleanBrand;
-        const existingTags = Array.isArray(existing.tags) ? existing.tags : [];
+        const existingTags = (Array.isArray(existing.tags) ? existing.tags : []).filter(
+          (t: any) => typeof t === 'string' && !/coronel/i.test(t)
+        );
         const finalTags = Array.from(
           new Set(
             [cat?.name, finalSubName, finalSubSubName, finalBrand, ...existingTags].filter(Boolean)
@@ -679,7 +693,7 @@ export async function POST(request: NextRequest) {
               delete safeFallbackPayload.sub_subcategory_slug;
               delete safeFallbackPayload.sub_subcategory_name;
             }
-            if (!cleanBrand || cleanBrand === 'Coronel' || cleanBrand.startsWith('Coronel (')) {
+            if (!cleanBrand || cleanBrand === 'JG Selección' || /coronel/i.test(cleanBrand)) {
               delete safeFallbackPayload.brand;
             }
             const fallbackPatch = await fetch(

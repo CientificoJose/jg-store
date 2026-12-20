@@ -65,6 +65,7 @@ export function SearchSidebarFilter({
   const [localMin, setLocalMin] = useState<string>(minPrice ? String(minPrice) : '');
   const [localMax, setLocalMax] = useState<string>(maxPrice ? String(maxPrice) : '');
   const [showAllCategories, setShowAllCategories] = useState(false);
+  const [showAllSubcategories, setShowAllSubcategories] = useState(false);
   const [showAllBrands, setShowAllBrands] = useState(false);
 
   React.useEffect(() => {
@@ -156,6 +157,7 @@ export function SearchSidebarFilter({
     maxPrice !== null;
 
   const visibleCategories = showAllCategories ? categoryCounts : categoryCounts.slice(0, 6);
+  const visibleSubcategories = showAllSubcategories ? subcategoryCounts : subcategoryCounts.slice(0, 8);
   const visibleBrands = showAllBrands ? brandCounts : brandCounts.slice(0, 6);
 
   return (
@@ -397,8 +399,8 @@ export function SearchSidebarFilter({
         </div>
       )}
 
-      {/* SECCIÓN 1: Subcategorías ocultas en UI (se conservan en BD para búsqueda) */}
-      {false && selectedCategory !== 'all' && subcategoryCounts.length > 0 && (
+      {/* SECCIÓN 1: Subcategorías de la categoría seleccionada */}
+      {selectedCategory !== 'all' && subcategoryCounts.length > 0 && (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">
@@ -414,7 +416,7 @@ export function SearchSidebarFilter({
             )}
           </div>
           <ul className="space-y-1 text-xs">
-            {subcategoryCounts.map((sub) => {
+            {visibleSubcategories.map((sub) => {
               const isSelected = selectedSubcategory === sub.slug;
               return (
                 <li key={sub.slug}>
@@ -435,6 +437,16 @@ export function SearchSidebarFilter({
               );
             })}
           </ul>
+          {subcategoryCounts.length > 8 && (
+            <button
+              onClick={() => setShowAllSubcategories((v) => !v)}
+              className="text-xs text-[#E63946] hover:underline font-semibold pt-1 cursor-pointer"
+            >
+              {showAllSubcategories
+                ? 'Mostrar menos'
+                : `Mostrar más (${subcategoryCounts.length - 8})`}
+            </button>
+          )}
         </div>
       )}
 
@@ -481,8 +493,8 @@ export function SearchSidebarFilter({
         </div>
       )}
 
-      {/* SECCIÓN 3: Marcas (Brands) */}
-      {brandCounts.length > 0 && (
+      {/* SECCIÓN 3: Marcas ocultas en sidebar (reemplazadas por Subcategorías) */}
+      {false && brandCounts.length > 0 && (
         <div className="space-y-2.5 border-t border-border/80 pt-4">
           <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">
             Marcas
