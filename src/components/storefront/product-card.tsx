@@ -86,7 +86,7 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
         <div className="absolute top-2.5 left-2.5 flex flex-col gap-1.5 z-10 pointer-events-none">
           {isOutOfStock ? (
             <span className="px-2.5 py-1 rounded-md bg-[#6C757D]/95 text-white text-[11px] font-bold tracking-wide shadow-sm font-gotham">
-              Agotado
+              Sin Stock
             </span>
           ) : isLowStock && STORE_VISIBILITY.showLowStockAlerts ? (
             <span className="px-2.5 py-1 rounded-md bg-[#E63946] text-white text-[11px] font-bold tracking-wide shadow-sm font-gotham">

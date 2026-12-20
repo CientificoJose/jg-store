@@ -27,14 +27,33 @@ const SUPABASE_ANON_KEY =
 // Memoria local para catálogo garantizando que siempre haya productos visibles
 let localCatalog: StoreProduct[] = [...INITIAL_PRODUCTS];
 
-// Cache en memoria para catálogo completo de Supabase
+// Cache en memoria para catálogo completo de Supabase y por categoría
 let cachedAllProducts: StoreProduct[] = [];
 let lastCatalogFetch = 0;
-const CATALOG_CACHE_TTL = 30 * 1000; // 30 segundos de vigencia
+const cachedByCategory = new Map<string, { products: StoreProduct[]; ts: number }>();
+const CATALOG_CACHE_TTL = 5 * 60 * 1000; // 5 minutos de vigencia
+
+const STORE_LIST_SELECT =
+  'id,sku,name,description,category_slug,category_name,subcategory_id,subcategory_slug,subcategory_name,sub_subcategory_id,sub_subcategory_slug,sub_subcategory_name,retail_price,wholesale_price,min_wholesale_qty,stock,image_url,unit,brand,featured,is_seasonal,tags,product_variants(id)';
+
+export function hasWarmCategoryCache(category?: string): boolean {
+  const now = Date.now();
+  if (cachedAllProducts.length > 0 && now - lastCatalogFetch < CATALOG_CACHE_TTL) {
+    return true;
+  }
+  if (category && category !== 'all') {
+    const entry = cachedByCategory.get(category);
+    if (entry && entry.products.length > 0 && now - entry.ts < CATALOG_CACHE_TTL) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export function invalidateCatalogCache() {
   lastCatalogFetch = 0;
   cachedAllProducts = [];
+  cachedByCategory.clear();
 }
 
 export function resetLocalCatalogMemory() {
@@ -76,15 +95,32 @@ export async function fetchStoreProductsWithMeta(
   let products: StoreProduct[] = [];
   let connectedToSupabase = false;
 
+  const isSingleCategoryFetch =
+    Boolean(category && category !== 'all') && (!search || search.trim() === '');
+
   // Intento de conexión con Supabase Dokploy PostgREST o uso de cache caliente
   if (cachedAllProducts.length > 0 && Date.now() - lastCatalogFetch < CATALOG_CACHE_TTL) {
     products = [...cachedAllProducts];
     connectedToSupabase = true;
+  } else if (
+    isSingleCategoryFetch &&
+    category &&
+    cachedByCategory.has(category) &&
+    Date.now() - (cachedByCategory.get(category)?.ts || 0) < CATALOG_CACHE_TTL
+  ) {
+    products = [...(cachedByCategory.get(category)?.products || [])];
+    connectedToSupabase = true;
   } else if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     try {
+      // Construir URL liviana: solo columnas necesarias y filtrada por category_slug cuando aplica
+      const stockFilter = limit && onlyInStock ? '&stock=gt.0' : '';
+      const baseQueryUrl = isSingleCategoryFetch && category
+        ? `${SUPABASE_URL}/rest/v1/products?select=${STORE_LIST_SELECT}&category_slug=eq.${encodeURIComponent(category)}${stockFilter}`
+        : `${SUPABASE_URL}/rest/v1/products?select=${STORE_LIST_SELECT}${stockFilter}`;
+
       // 1. Obtener primer lote (rápido si hay limit, o 0-999 completo)
       const rangeEnd = limit && limit > 0 ? limit - 1 : 999;
-      const headRes = await fetch(`${SUPABASE_URL}/rest/v1/products?select=*,product_variants(*)`, {
+      const headRes = await fetch(baseQueryUrl, {
         method: 'GET',
         headers: {
           apikey: SUPABASE_ANON_KEY,
@@ -101,7 +137,7 @@ export async function fetchStoreProductsWithMeta(
         const firstBatch = await headRes.json();
         let allBatches: any[] = Array.isArray(firstBatch) ? [...firstBatch] : [];
 
-        // Leer total de productos desde Content-Range (ej. 0-999/6440)
+        // Leer total de productos desde Content-Range (ej. 0-999/1777)
         const cr = headRes.headers.get('content-range');
         const totalInDb = cr ? parseInt(cr.split('/')[1], 10) : allBatches.length;
 
@@ -113,7 +149,7 @@ export async function fetchStoreProductsWithMeta(
             const from = i * 1000;
             const to = from + 999;
             remainingPromises.push(
-              fetch(`${SUPABASE_URL}/rest/v1/products?select=*,product_variants(*)`, {
+              fetch(baseQueryUrl, {
                 headers: {
                   apikey: SUPABASE_ANON_KEY,
                   Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
@@ -188,10 +224,14 @@ export async function fetchStoreProductsWithMeta(
             : []
         }));
 
-        // Solo guardar en caché global cuando se cargó el catálogo completo (sin limit parcial)
+        // Solo guardar en caché cuando se cargó el lote completo (sin limit parcial)
         if (!limit) {
-          cachedAllProducts = [...products];
-          lastCatalogFetch = Date.now();
+          if (isSingleCategoryFetch && category) {
+            cachedByCategory.set(category, { products: [...products], ts: Date.now() });
+          } else {
+            cachedAllProducts = [...products];
+            lastCatalogFetch = Date.now();
+          }
         }
       }
     } catch {

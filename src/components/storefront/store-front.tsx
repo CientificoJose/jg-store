@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
 import { StoreProduct, ProductSortOption } from '@/types/store';
-import { fetchStoreProductsWithMeta } from '@/lib/store-service';
+import { fetchStoreProductsWithMeta, hasWarmCategoryCache } from '@/lib/store-service';
 import { SearchMatchMetadata } from '@/lib/search-engine';
 import { useFavoritesStore } from '@/hooks/use-favorites-store';
 import { useStoreConfigStore } from '@/hooks/use-store-config-store';
@@ -56,7 +56,7 @@ export function StoreFront() {
   const [searchMetadata, setSearchMetadata] = useState<SearchMatchMetadata | undefined>(undefined);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Carga de productos (carga rápida inicial de 60 en portada + hidratación completa en segundo plano)
+  // Carga de productos (carga rápida instantánea de 48-60 + hidratación completa en segundo plano)
   useEffect(() => {
     let isMounted = true;
     const isInitialHome =
@@ -65,15 +65,28 @@ export function StoreFront() {
       !searchQuery.trim() &&
       products.length === 0;
 
-    setIsLoading(true);
+    const isColdCategory =
+      selectedCategory !== 'all' &&
+      selectedSubcategory === 'all' &&
+      !searchQuery.trim() &&
+      !hasWarmCategoryCache(selectedCategory);
+
+    const fastLimit = isInitialHome ? 60 : isColdCategory ? 48 : undefined;
+
+    // Si ya tenemos caché caliente para esta categoría, no hace falta flashear skeleton
+    if (!hasWarmCategoryCache(selectedCategory)) {
+      setIsLoading(true);
+    }
+
+    const effectiveOnlyInStock = !searchQuery.trim() ? true : onlyInStock;
 
     fetchStoreProductsWithMeta({
       category: selectedCategory,
       subcategory: selectedSubcategory,
       search: searchQuery,
       sort: sortOption,
-      onlyInStock,
-      limit: isInitialHome ? 60 : undefined
+      onlyInStock: effectiveOnlyInStock,
+      limit: fastLimit
     })
       .then((data) => {
         if (!isMounted) return;
@@ -81,16 +94,16 @@ export function StoreFront() {
         setSearchMetadata(data.searchMetadata);
         setIsLoading(false);
 
-        if (isInitialHome) {
+        if (fastLimit) {
           fetchStoreProductsWithMeta({
             category: selectedCategory,
             subcategory: selectedSubcategory,
             search: searchQuery,
             sort: sortOption,
-            onlyInStock
+            onlyInStock: effectiveOnlyInStock
           })
             .then((fullData) => {
-              if (isMounted && fullData.products.length > data.products.length) {
+              if (isMounted && fullData.products.length >= data.products.length) {
                 setProducts(fullData.products);
               }
             })
