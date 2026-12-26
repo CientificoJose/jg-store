@@ -63,6 +63,7 @@ export function StoreHeader({
   const { favoriteIds } = useFavoritesStore();
   const favoriteCount = favoriteIds.length;
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
+  const [isWholesalePickerOpen, setIsWholesalePickerOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const { theme, setTheme, resolvedTheme } = useTheme();
   const summary = getSummary();
@@ -337,15 +338,16 @@ export function StoreHeader({
 
             {/* Acceso directo al Portal Mayorista (solo visible para admins con sesión activa) */}
             {mounted && isSignedIn && isApprovedAdminUser(user) && (
-              <Link
-                href="/mayorista"
-                title="Ir al Portal Mayorista B2B"
+              <button
+                type="button"
+                onClick={() => setIsWholesalePickerOpen(true)}
+                title="Elegir versión del Portal Mayorista B2B (Beta)"
                 aria-label="Ir al Portal Mayorista"
                 className="h-10 px-3 rounded-xl border border-[#D4A017]/50 bg-[#D4A017]/15 hover:bg-[#D4A017] text-[#B8860B] dark:text-[#F5C542] hover:text-[#111216] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
               >
                 <Icons.pro className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline font-bebas text-sm tracking-wider">MAYORISTA</span>
-              </Link>
+              </button>
             )}
 
             {/* Toggle Modo Mayorista */}
@@ -468,6 +470,86 @@ export function StoreHeader({
           </form>
         </div>
       </div>
+
+      {/* Modal Selector de Versión Beta Mayorista */}
+      {isWholesalePickerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setIsWholesalePickerOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-[#D4A017]/40 bg-[#12141A] text-white p-6 shadow-2xl shadow-[#D4A017]/15 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4A017]/20 border border-[#D4A017]/40 text-[#F5C542] text-[10px] font-black uppercase tracking-widest mb-2">
+                  <Icons.pro className="w-3 h-3" />
+                  Versiones Beta B2B
+                </span>
+                <h3 className="font-bebas text-2xl tracking-wider text-white">
+                  ¿A QUÉ VERSIÓN MAYORISTA QUERÉS ENTRAR?
+                </h3>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Elegí una de las dos versiones disponibles para probar y comparar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsWholesalePickerOpen(false)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <Icons.close className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 pt-1">
+              <Link
+                href="/mayorista"
+                onClick={() => setIsWholesalePickerOpen(false)}
+                className="group rounded-2xl border border-[#D4A017]/35 bg-white/[0.04] hover:bg-[#D4A017]/15 hover:border-[#D4A017] p-4 flex items-center justify-between gap-3 transition-all"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-[#D4A017] text-[#111216] flex items-center justify-center shrink-0">
+                    <Icons.forms className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-bebas text-lg tracking-wider text-[#F5C542]">
+                      VERSIÓN 1 — LISTA RÁPIDA B2B
+                    </p>
+                    <p className="text-[11px] text-zinc-300">
+                      Tabla ágil de reposición por bulto + selector rápido y grilla.
+                    </p>
+                  </div>
+                </div>
+                <Icons.arrowRight className="w-4 h-4 text-[#D4A017] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+              </Link>
+
+              <Link
+                href="/mayorista-v2"
+                onClick={() => setIsWholesalePickerOpen(false)}
+                className="group rounded-2xl border border-[#D4A017]/35 bg-white/[0.04] hover:bg-[#D4A017]/15 hover:border-[#D4A017] p-4 flex items-center justify-between gap-3 transition-all"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+                    <Icons.store className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-bebas text-lg tracking-wider text-white group-hover:text-[#F5C542]">
+                      VERSIÓN 2 — ESTILO TIENDA CLÁSICA
+                    </p>
+                    <p className="text-[11px] text-zinc-300">
+                      Vitrina circular de rubros, barra lateral y tarjetas B2B.
+                    </p>
+                  </div>
+                </div>
+                <Icons.arrowRight className="w-4 h-4 text-[#D4A017] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
