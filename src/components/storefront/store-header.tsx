@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
-import { useUser, SignOutButton } from '@clerk/nextjs';
+import { useUser, useClerk } from '@clerk/nextjs';
 import { Logo } from '@/components/brand/logo';
 import { Icons } from '@/components/icons';
 import { useCartStore } from '@/hooks/use-cart-store';
@@ -33,6 +33,29 @@ export function StoreHeader({
   onResetHome
 }: StoreHeaderProps) {
   const { isSignedIn, user } = useUser();
+  const { signOut } = useClerk();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      if (typeof document !== 'undefined') {
+        document.cookie = 'jg_admin_verified=; path=/; max-age=0; SameSite=Lax';
+        document.cookie = 'jg_admin_session=; path=/; max-age=0; SameSite=Lax';
+      }
+      try {
+        sessionStorage.removeItem('jg_tab_session_active');
+      } catch {}
+      await signOut({ redirectUrl: '/' });
+    } catch {
+      if (typeof window !== 'undefined') {
+        window.location.href = '/';
+      }
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
   const { setOpen, getSummary, wholesaleMode, toggleWholesaleMode } = useCartStore();
   const showWholesaleHeaderToggle = useStoreConfigStore(
     (s) => s.landing?.showWholesaleHeaderToggle ?? false
@@ -351,15 +374,15 @@ export function StoreHeader({
                       {user?.firstName || user?.username || 'Mi Cuenta'}
                     </span>
                   </span>
-                  <SignOutButton>
-                    <button
-                      type="button"
-                      title="Cerrar sesión"
-                      className="h-10 px-2.5 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-[#6C757D] hover:text-foreground transition-colors cursor-pointer"
-                    >
-                      Salir
-                    </button>
-                  </SignOutButton>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    disabled={isSigningOut}
+                    title="Cerrar sesión"
+                    className="h-10 px-2.5 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-[#6C757D] hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isSigningOut ? 'Saliendo...' : 'Salir'}
+                  </button>
                 </div>
               ) : (
                 <Link
