@@ -8,7 +8,7 @@ import { useTheme } from 'next-themes';
 import { useUser } from '@clerk/nextjs';
 import { StoreProduct } from '@/types/store';
 import { fetchStoreProductsWithMeta, hasWarmCategoryCache } from '@/lib/store-service';
-import { isApprovedAdminUser, hasAdminVerifiedCookie } from '@/lib/admin-auth';
+import { isApprovedAdminUser } from '@/lib/admin-auth';
 import { useCategories } from '@/hooks/use-categories';
 import { PRODUCT_CATEGORIES } from '@/constants/categories';
 import { useCartStore } from '@/hooks/use-cart-store';
@@ -190,8 +190,8 @@ function ConventionalB2BCard({ product, onQuickView, onAdd }: ConventionalB2BCar
 
 export function WholesalePortalV2() {
   const router = useRouter();
-  const { isLoaded: isAuthLoaded, user } = useUser();
-  const isAdmin = isApprovedAdminUser(user) || hasAdminVerifiedCookie();
+  const { isLoaded: isAuthLoaded, isSignedIn, user } = useUser();
+  const isAdmin = Boolean(isSignedIn && isApprovedAdminUser(user));
 
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);

@@ -13,7 +13,7 @@ import { PRODUCT_CATEGORIES } from '@/constants/categories';
 import { useStoreConfigStore } from '@/hooks/use-store-config-store';
 import { useCategories } from '@/hooks/use-categories';
 import { STORE_VISIBILITY } from '@/config/visibility.config';
-import { isApprovedAdminUser, hasAdminVerifiedCookie } from '@/lib/admin-auth';
+import { isApprovedAdminUser } from '@/lib/admin-auth';
 
 interface StoreHeaderProps {
   searchQuery: string;
@@ -312,8 +312,8 @@ export function StoreHeader({
               )}
             </button>
 
-            {/* Acceso directo al Portal Mayorista (por ahora solo visible para admins) */}
-            {mounted && (isApprovedAdminUser(user) || hasAdminVerifiedCookie()) && (
+            {/* Acceso directo al Portal Mayorista (solo visible para admins con sesión activa) */}
+            {mounted && isSignedIn && isApprovedAdminUser(user) && (
               <Link
                 href="/mayorista"
                 title="Ir al Portal Mayorista B2B"
