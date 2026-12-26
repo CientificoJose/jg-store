@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useUser, useClerk } from '@clerk/nextjs';
 import { Logo } from '@/components/brand/logo';
@@ -32,6 +34,7 @@ export function StoreHeader({
   selectedSubcategory = 'all',
   onResetHome
 }: StoreHeaderProps) {
+  const router = useRouter();
   const { isSignedIn, user } = useUser();
   const { signOut } = useClerk();
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -471,85 +474,94 @@ export function StoreHeader({
         </div>
       </div>
 
-      {/* Modal Selector de Versión Beta Mayorista */}
-      {isWholesalePickerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150"
-          onClick={() => setIsWholesalePickerOpen(false)}
-        >
+      {/* Modal Selector de Versión Beta Mayorista (en Portal sobre document.body para evitar el backdrop-blur del header) */}
+      {mounted &&
+        isWholesalePickerOpen &&
+        createPortal(
           <div
-            className="w-full max-w-md rounded-3xl border border-[#D4A017]/40 bg-[#12141A] text-white p-6 shadow-2xl shadow-[#D4A017]/15 space-y-4"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150 font-gotham"
+            onClick={() => setIsWholesalePickerOpen(false)}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4A017]/20 border border-[#D4A017]/40 text-[#F5C542] text-[10px] font-black uppercase tracking-widest mb-2">
-                  <Icons.pro className="w-3 h-3" />
-                  Versiones Beta B2B
-                </span>
-                <h3 className="font-bebas text-2xl tracking-wider text-white">
-                  ¿A QUÉ VERSIÓN MAYORISTA QUERÉS ENTRAR?
-                </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Elegí una de las dos versiones disponibles para probar y comparar.
-                </p>
+            <div
+              className="w-full max-w-md rounded-3xl border border-[#D4A017]/40 bg-[#12141A] text-white p-6 shadow-2xl shadow-[#D4A017]/15 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4A017]/20 border border-[#D4A017]/40 text-[#F5C542] text-[10px] font-black uppercase tracking-widest mb-2">
+                    <Icons.pro className="w-3 h-3" />
+                    Versiones Beta B2B
+                  </span>
+                  <h3 className="font-bebas text-2xl tracking-wider text-white">
+                    ¿A QUÉ VERSIÓN MAYORISTA QUERÉS ENTRAR?
+                  </h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Elegí una de las dos versiones disponibles para probar y comparar.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsWholesalePickerOpen(false)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                  aria-label="Cerrar"
+                >
+                  <Icons.close className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsWholesalePickerOpen(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
-                aria-label="Cerrar"
-              >
-                <Icons.close className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="grid grid-cols-1 gap-3 pt-1">
-              <Link
-                href="/mayorista"
-                onClick={() => setIsWholesalePickerOpen(false)}
-                className="group rounded-2xl border border-[#D4A017]/35 bg-white/[0.04] hover:bg-[#D4A017]/15 hover:border-[#D4A017] p-4 flex items-center justify-between gap-3 transition-all"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-10 h-10 rounded-xl bg-[#D4A017] text-[#111216] flex items-center justify-center shrink-0">
-                    <Icons.forms className="w-5 h-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-bebas text-lg tracking-wider text-[#F5C542]">
-                      VERSIÓN 1 — LISTA RÁPIDA B2B
-                    </p>
-                    <p className="text-[11px] text-zinc-300">
-                      Tabla ágil de reposición por bulto + selector rápido y grilla.
-                    </p>
+              <div className="grid grid-cols-1 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    router.push('/mayorista');
+                    setTimeout(() => setIsWholesalePickerOpen(false), 150);
+                  }}
+                  className="w-full text-left group rounded-2xl border border-[#D4A017]/35 bg-white/[0.04] hover:bg-[#D4A017]/15 hover:border-[#D4A017] p-4 flex items-center justify-between gap-3 transition-all cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-10 h-10 rounded-xl bg-[#D4A017] text-[#111216] flex items-center justify-center shrink-0">
+                      <Icons.forms className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-bebas text-lg tracking-wider text-[#F5C542]">
+                        VERSIÓN 1 — LISTA RÁPIDA B2B
+                      </p>
+                      <p className="text-[11px] text-zinc-300">
+                        Tabla ágil de reposición por bulto + selector rápido y grilla.
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <Icons.arrowRight className="w-4 h-4 text-[#D4A017] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-              </Link>
+                  <Icons.arrowRight className="w-4 h-4 text-[#D4A017] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                </button>
 
-              <Link
-                href="/mayorista-v2"
-                onClick={() => setIsWholesalePickerOpen(false)}
-                className="group rounded-2xl border border-[#D4A017]/35 bg-white/[0.04] hover:bg-[#D4A017]/15 hover:border-[#D4A017] p-4 flex items-center justify-between gap-3 transition-all"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
-                    <Icons.store className="w-5 h-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-bebas text-lg tracking-wider text-white group-hover:text-[#F5C542]">
-                      VERSIÓN 2 — ESTILO TIENDA CLÁSICA
-                    </p>
-                    <p className="text-[11px] text-zinc-300">
-                      Vitrina circular de rubros, barra lateral y tarjetas B2B.
-                    </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    router.push('/mayorista-v2');
+                    setTimeout(() => setIsWholesalePickerOpen(false), 150);
+                  }}
+                  className="w-full text-left group rounded-2xl border border-[#D4A017]/35 bg-white/[0.04] hover:bg-[#D4A017]/15 hover:border-[#D4A017] p-4 flex items-center justify-between gap-3 transition-all cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+                      <Icons.store className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-bebas text-lg tracking-wider text-white group-hover:text-[#F5C542]">
+                        VERSIÓN 2 — ESTILO TIENDA CLÁSICA
+                      </p>
+                      <p className="text-[11px] text-zinc-300">
+                        Vitrina circular de rubros, barra lateral y tarjetas B2B.
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <Icons.arrowRight className="w-4 h-4 text-[#D4A017] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-              </Link>
+                  <Icons.arrowRight className="w-4 h-4 text-[#D4A017] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </header>
   );
 }
