@@ -50,6 +50,40 @@ export function StoreFront() {
     setRotationSeed(Math.floor(Math.random() * 1_000_000_000) + 1);
   }, []);
 
+  // Sincronizar navegación por categorías/búsqueda con el historial del navegador
+  // para que al presionar "Atrás" desde una categoría vuelva a la portada y no al login.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const applyFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const urlCat = params.get('categoria') || 'all';
+      const urlSub = params.get('subcategoria') || 'all';
+      const urlSearch = params.get('buscar') || '';
+      setSelectedCategory(urlCat);
+      setSelectedSubcategory(urlSub);
+      setSearchQuery(urlSearch);
+    };
+
+    applyFromUrl();
+    window.addEventListener('popstate', applyFromUrl);
+    return () => window.removeEventListener('popstate', applyFromUrl);
+  }, []);
+
+  const pushStoreHistory = (cat: string, subcat: string, search: string) => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams();
+    if (cat && cat !== 'all') params.set('categoria', cat);
+    if (subcat && subcat !== 'all') params.set('subcategoria', subcat);
+    if (search.trim()) params.set('buscar', search.trim());
+    const qs = params.toString();
+    const nextUrl = qs ? `/?${qs}` : '/';
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl !== nextUrl) {
+      window.history.pushState({ cat, subcat, search }, '', nextUrl);
+    }
+  };
+
   const { favoriteIds, showOnlyFavorites, setShowOnlyFavorites } = useFavoritesStore();
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
@@ -240,6 +274,7 @@ export function StoreFront() {
     setShowOnlyFavorites(false);
     setOnlyInStock(false);
     setSortOption('popular');
+    pushStoreHistory('all', 'all', '');
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -253,6 +288,7 @@ export function StoreFront() {
     setSelectedCategory(cat);
     setSelectedSubcategory(subcat);
     setSearchQuery('');
+    pushStoreHistory(cat, subcat, '');
     if (cat !== 'all') {
       setTimeout(() => {
         const gridEl = document.getElementById('catalogo-productos');
@@ -271,6 +307,7 @@ export function StoreFront() {
     setSelectedCategory('all');
     setSelectedSubcategory('all');
     setSearchQuery(brandName);
+    pushStoreHistory('all', 'all', brandName);
     setTimeout(() => {
       const gridEl = document.getElementById('catalogo-productos');
       if (gridEl) {
@@ -295,6 +332,9 @@ export function StoreFront() {
           if (q.trim()) {
             setSelectedCategory('all');
             setSelectedSubcategory('all');
+            pushStoreHistory('all', 'all', q);
+          } else {
+            pushStoreHistory(selectedCategory, selectedSubcategory, '');
           }
         }}
         onSelectCategory={handleSelectCategory}
@@ -352,6 +392,17 @@ export function StoreFront() {
 
       {/* Cuadrícula Principal de Productos */}
       <main id="catalogo-productos" className="flex-1">
+        {isFilteredView && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-1 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleResetHome}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-colors cursor-pointer"
+            >
+              <span>← Volver a la portada</span>
+            </button>
+          </div>
+        )}
         {isLoading ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
             <div className="h-7 w-52 rounded-lg bg-muted/50 animate-pulse" />
