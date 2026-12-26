@@ -1,8 +1,9 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 
-// Protegemos únicamente las rutas administrativas del dashboard
+// Protegemos las rutas administrativas del dashboard y el portal mayorista (por ahora solo admins)
 const isProtectedRoute = createRouteMatcher([
-  '/dashboard(.*)'
+  '/dashboard(.*)',
+  '/mayorista(.*)'
 ]);
 
 export const proxy = clerkMiddleware(async (auth, req) => {

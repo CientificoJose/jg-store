@@ -6,6 +6,11 @@ Este documento centraliza el estado actual de las tareas para que cualquier IA o
 
 ## 📋 Estado de Tareas
 
+### 🟡 Próximo / En Pruebas: Portal Privado Mayorista (`/mayorista` y `/mayorista-v2`)
+- [x] **Portal Mayorista `/mayorista` (Tabla rápida B2B + Grilla) y `/mayorista-v2` (Estilo tienda convencional) + ícono directo en header principal (`StoreHeader`):** Mínimo de compra bloqueado en 6 unidades, solo productos con stock, imágenes circulares en categorías y paleta dorada/obsidiana B2B.
+- [x] **Restricción inicial a solo Administradores:** Protegido en `src/proxy.ts` (`/mayorista(.*)`) y verificado por `isApprovedAdminUser` / `jg_admin_verified` tanto en `StoreHeader` como en `/mayorista` y `/mayorista-v2`.
+- [ ] **Control de acceso ampliado por correo en Clerk:** Habilitar la visibilidad del ícono **MAYORISTA** y acceso a `/mayorista` también a clientes mayoristas aprobados vía Clerk / `customer_profiles.is_wholesale`.
+
 ### 🟢 Fase 1: Inicialización & Cimientos (Completado)
 - [x] Crear repositorio de GitHub: [https://github.com/CientificoJose/jg-store](https://github.com/CientificoJose/jg-store)
 - [x] Configuración de runtime ultrarrápido con **Bun**.

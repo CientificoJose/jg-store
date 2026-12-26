@@ -13,6 +13,7 @@ import { PRODUCT_CATEGORIES } from '@/constants/categories';
 import { useStoreConfigStore } from '@/hooks/use-store-config-store';
 import { useCategories } from '@/hooks/use-categories';
 import { STORE_VISIBILITY } from '@/config/visibility.config';
+import { isApprovedAdminUser, hasAdminVerifiedCookie } from '@/lib/admin-auth';
 
 interface StoreHeaderProps {
   searchQuery: string;
@@ -310,6 +311,19 @@ export function StoreHeader({
                 </>
               )}
             </button>
+
+            {/* Acceso directo al Portal Mayorista (por ahora solo visible para admins) */}
+            {mounted && (isApprovedAdminUser(user) || hasAdminVerifiedCookie()) && (
+              <Link
+                href="/mayorista"
+                title="Ir al Portal Mayorista B2B"
+                aria-label="Ir al Portal Mayorista"
+                className="h-10 px-3 rounded-xl border border-[#D4A017]/50 bg-[#D4A017]/15 hover:bg-[#D4A017] text-[#B8860B] dark:text-[#F5C542] hover:text-[#111216] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+              >
+                <Icons.pro className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline font-bebas text-sm tracking-wider">MAYORISTA</span>
+              </Link>
+            )}
 
             {/* Toggle Modo Mayorista */}
             {STORE_VISIBILITY.showWholesalePrices && showWholesaleHeaderToggle && (
