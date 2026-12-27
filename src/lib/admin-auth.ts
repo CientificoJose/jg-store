@@ -2,7 +2,8 @@ export const APPROVED_ADMIN_EMAILS = [
   'davidalejandrogoncaxd@gmail.com',
   'davidalejandrogoncaxd1@gmail.com',
   'qijoos3niievsik@gmail.com',
-  'admin@jgstore.com.ar'
+  'admin@jgstore.com.ar',
+  'juannymael95@gmail.com'
 ];
 
 export function isApprovedAdminUser(

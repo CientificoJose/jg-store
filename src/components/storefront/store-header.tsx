@@ -510,12 +510,8 @@ export function StoreHeader({
               </div>
 
               <div className="grid grid-cols-1 gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    router.push('/mayorista');
-                    setTimeout(() => setIsWholesalePickerOpen(false), 150);
-                  }}
+                <a
+                  href="/mayorista"
                   className="w-full text-left group rounded-2xl border border-[#D4A017]/35 bg-white/[0.04] hover:bg-[#D4A017]/15 hover:border-[#D4A017] p-4 flex items-center justify-between gap-3 transition-all cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -532,14 +528,10 @@ export function StoreHeader({
                     </div>
                   </div>
                   <Icons.arrowRight className="w-4 h-4 text-[#D4A017] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                </button>
+                </a>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    router.push('/mayorista-v2');
-                    setTimeout(() => setIsWholesalePickerOpen(false), 150);
-                  }}
+                <a
+                  href="/mayorista-v2"
                   className="w-full text-left group rounded-2xl border border-[#D4A017]/35 bg-white/[0.04] hover:bg-[#D4A017]/15 hover:border-[#D4A017] p-4 flex items-center justify-between gap-3 transition-all cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -556,7 +548,7 @@ export function StoreHeader({
                     </div>
                   </div>
                   <Icons.arrowRight className="w-4 h-4 text-[#D4A017] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                </button>
+                </a>
               </div>
             </div>
           </div>,
