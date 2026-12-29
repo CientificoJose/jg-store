@@ -43,13 +43,18 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
   const [selectedImageIndex, setSelectedImageIndex] = useState<number>(0);
   const [isBuyingNow, setIsBuyingNow] = useState<boolean>(false);
 
-  // Galería de imágenes reales del producto
+  // Galería de imágenes reales del producto (incluye imágenes de todas las variantes para que siempre cambie al elegir color)
+  const rawGallery = [
+    ...(Array.isArray(product.images) ? product.images : []),
+    ...(product.image_url ? [product.image_url] : []),
+    ...variants.map((v) => v.image_url).filter((u): u is string => Boolean(u))
+  ];
+  const uniqueGallery = Array.from(new Set(rawGallery.filter(Boolean)));
   const galleryImages =
-    Array.isArray(product.images) && product.images.length > 0
-      ? product.images
+    uniqueGallery.length > 0
+      ? uniqueGallery
       : [
-          product.image_url ||
-            'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80'
+          'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80'
         ];
 
   const handleSelectVariant = (v: ProductVariant) => {

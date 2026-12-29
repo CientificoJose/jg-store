@@ -220,7 +220,11 @@ export async function POST(request: NextRequest) {
       'AZUL', 'ROJO', 'NEGRO', 'BLANCO', 'VERDE', 'AMARILLO', 'ROSA', 'GRIS',
       'CELESTE', 'NARANJA', 'VIOLETA', 'LILA', 'BEIGE', 'MARRON', 'TURQUESA',
       'FUCSIA', 'DORADO', 'PLATEADO', 'SURTIDO', 'SURTIDOS', 'ESTAMPADO',
-      'MULTICOLOR', 'BORDO', 'AQUA', 'CORAL', 'OCRE', 'PETROLEO', 'CAMEL'
+      'MULTICOLOR', 'BORDO', 'AQUA', 'CORAL', 'OCRE', 'PETROLEO', 'CAMEL',
+      'VISON', 'NUDE', 'ARENA', 'CHOCOLATE', 'GRISCLARO', 'GRISOSCURO',
+      'AZULOSCURO', 'AZULCLARO', 'ROSACLARO', 'ROSAOSCURO', 'VERDECLARO',
+      'VERDEOSCURO', 'TRANSPARENTE', 'SUELA', 'TERRACOTA', 'SALMON', 'MENTA',
+      'CREMA', 'NATURAL', 'HUMO', 'GRAFITO', 'NENA', 'VARON'
     ];
 
     function extractBaseSkuAndVariant(rawSku: string, rawVariant?: string): { baseSku: string; variantColor: string | null } {
@@ -229,7 +233,9 @@ export async function POST(request: NextRequest) {
       const parts = sku.split('-');
       if (parts.length >= 2) {
         const lastPart = parts[parts.length - 1].toUpperCase().trim();
-        if (COMMON_COLORS.includes(lastPart)) {
+        const prevPart = parts[parts.length - 2] || '';
+        const looksLikePrefixedVariant = parts.length >= 3 && /^[A-Z]+$/.test(lastPart) && /\d/.test(prevPart);
+        if (COMMON_COLORS.includes(lastPart) || looksLikePrefixedVariant) {
           const base = parts.slice(0, -1).join('-');
           return { baseSku: base, variantColor: color || lastPart };
         }

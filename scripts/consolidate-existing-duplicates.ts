@@ -22,7 +22,11 @@ const COMMON_COLORS = [
   'AZUL', 'ROJO', 'NEGRO', 'BLANCO', 'VERDE', 'AMARILLO', 'ROSA', 'GRIS',
   'CELESTE', 'NARANJA', 'VIOLETA', 'LILA', 'BEIGE', 'MARRON', 'TURQUESA',
   'FUCSIA', 'DORADO', 'PLATEADO', 'SURTIDO', 'SURTIDOS', 'ESTAMPADO',
-  'MULTICOLOR', 'BORDO', 'AQUA', 'CORAL', 'OCRE', 'PETROLEO', 'CAMEL'
+  'MULTICOLOR', 'BORDO', 'AQUA', 'CORAL', 'OCRE', 'PETROLEO', 'CAMEL',
+  'VISON', 'NUDE', 'ARENA', 'CHOCOLATE', 'GRISCLARO', 'GRISOSCURO',
+  'AZULOSCURO', 'AZULCLARO', 'ROSACLARO', 'ROSAOSCURO', 'VERDECLARO',
+  'VERDEOSCURO', 'TRANSPARENTE', 'SUELA', 'TERRACOTA', 'SALMON', 'MENTA',
+  'CREMA', 'NATURAL', 'HUMO', 'GRAFITO', 'NENA', 'VARON'
 ];
 
 interface ProductRow {
@@ -42,7 +46,9 @@ function parseBaseSkuAndColor(sku: string): { baseSku: string; color: string | n
   const parts = sku.split('-');
   if (parts.length >= 2) {
     const lastPart = parts[parts.length - 1].toUpperCase().trim();
-    if (COMMON_COLORS.includes(lastPart)) {
+    const prevPart = parts[parts.length - 2] || '';
+    const looksLikePrefixedVariant = parts.length >= 3 && /^[A-Z]+$/.test(lastPart) && /\d/.test(prevPart);
+    if (COMMON_COLORS.includes(lastPart) || looksLikePrefixedVariant) {
       const baseSku = parts.slice(0, -1).join('-');
       return { baseSku, color: lastPart };
     }
@@ -139,12 +145,12 @@ async function main() {
         variant_sku: variantSku,
         attribute_color: variantColor,
         image_url: item.image_url || parent.image_url,
-        stock: Math.max(1, Number(item.stock || 1)),
+        stock: Math.max(0, Number(item.stock ?? 0)),
         price_adjustment: 0,
         updated_at: new Date().toISOString()
       };
 
-      const vRes = await fetch(`${BASE_URL}/rest/v1/product_variants`, {
+      const vRes = await fetch(`${BASE_URL}/rest/v1/product_variants?on_conflict=variant_sku`, {
         method: 'POST',
         headers: {
           ...HEADERS,
