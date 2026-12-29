@@ -16,9 +16,9 @@ const SUPABASE_URL = (
 const SUPABASE_ANON_KEY =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
 
-// Lightweight columns for fast search & card rendering (excludes description & product_variants join)
+// Lightweight columns for fast search & card rendering (excludes description)
 const SEARCH_SELECT =
-  'id,sku,name,category_slug,category_name,subcategory_slug,subcategory_name,sub_subcategory_slug,sub_subcategory_name,retail_price,wholesale_price,min_wholesale_qty,stock,image_url,unit,brand,featured,is_seasonal,tags,supplier_code';
+  'id,sku,name,category_slug,category_name,subcategory_slug,subcategory_name,sub_subcategory_slug,sub_subcategory_name,retail_price,wholesale_price,min_wholesale_qty,stock,image_url,unit,brand,featured,is_seasonal,tags,supplier_code,product_variants(id,attribute_color)';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -115,6 +115,8 @@ async function loadSearchCatalog(): Promise<StoreProduct[]> {
           stock: Number(item.stock || 0),
           image_url: img,
           images: [img],
+          has_variants: Array.isArray(item.product_variants) && item.product_variants.length > 0,
+          product_variants: Array.isArray(item.product_variants) ? item.product_variants : [],
           unit: item.unit || 'unidad',
           brand:
             !item.brand || /coronel/i.test(String(item.brand))

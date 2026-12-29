@@ -13,6 +13,7 @@ import { PRODUCT_CATEGORIES } from '@/constants/categories';
 import { useCartStore } from '@/hooks/use-cart-store';
 import { useFavoritesStore } from '@/hooks/use-favorites-store';
 import { formatPrice, WHOLESALE_MIN_AMOUNT_ARS } from '@/lib/whatsapp';
+import { getProductColorSummary } from '@/lib/color-variants';
 import { Logo } from '@/components/brand/logo';
 import { Icons } from '@/components/icons';
 import { CartDrawer } from '@/components/storefront/cart-drawer';
@@ -51,6 +52,7 @@ function ConventionalB2BCard({
   const { isFavorite, toggleFavorite } = useFavoritesStore();
   const isFav = isFavorite(product.id);
   const discountPct = getDiscountPct(product);
+  const colorSummary = getProductColorSummary(product);
   const lineTotal = Math.round(product.wholesale_price * qty);
 
   return (
@@ -119,6 +121,30 @@ function ConventionalB2BCard({
         <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-md bg-[#111216]/85 text-[#F5C542] text-[10px] font-bold border border-[#D4A017]/40 pointer-events-none">
           Mín. {minQty} u.
         </span>
+
+        {colorSummary.hasMultipleColors && (
+          <div
+            title={
+              colorSummary.colors.length > 0
+                ? `Colores disponibles: ${colorSummary.colors.join(', ')}`
+                : `${colorSummary.count} colores disponibles`
+            }
+            className="absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-background/90 dark:bg-zinc-900/90 backdrop-blur-md border border-border/80 shadow-sm pointer-events-none"
+          >
+            <span className="flex items-center -space-x-1">
+              {colorSummary.swatches.map((hex, i) => (
+                <span
+                  key={`${hex}-${i}`}
+                  className="w-2.5 h-2.5 rounded-full ring-1 ring-white dark:ring-zinc-900"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </span>
+            <span className="text-[10px] font-bold text-foreground">
+              {colorSummary.count} colores
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Cuerpo de la tarjeta */}

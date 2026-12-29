@@ -34,7 +34,7 @@ const cachedByCategory = new Map<string, { products: StoreProduct[]; ts: number 
 const CATALOG_CACHE_TTL = 5 * 60 * 1000; // 5 minutos de vigencia
 
 const STORE_LIST_SELECT =
-  'id,sku,name,description,category_slug,category_name,subcategory_id,subcategory_slug,subcategory_name,sub_subcategory_id,sub_subcategory_slug,sub_subcategory_name,retail_price,wholesale_price,min_wholesale_qty,stock,image_url,unit,brand,featured,is_seasonal,tags,product_variants(id)';
+  'id,sku,name,description,category_slug,category_name,subcategory_id,subcategory_slug,subcategory_name,sub_subcategory_id,sub_subcategory_slug,sub_subcategory_name,retail_price,wholesale_price,min_wholesale_qty,stock,image_url,unit,brand,featured,is_seasonal,tags,product_variants(id,attribute_color)';
 
 export function hasWarmCategoryCache(category?: string): boolean {
   const now = Date.now();

@@ -15,9 +15,9 @@ const SUPABASE_URL = (
 const SUPABASE_ANON_KEY =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
 
-// Minimal columns needed for the wholesale catalog cards & filters (no description, no variants join)
+// Minimal columns needed for the wholesale catalog cards & filters (no description)
 const WHOLESALE_SELECT =
-  'id,sku,name,category_slug,category_name,retail_price,wholesale_price,min_wholesale_qty,stock,image_url,brand,supplier_code';
+  'id,sku,name,category_slug,category_name,retail_price,wholesale_price,min_wholesale_qty,stock,image_url,brand,supplier_code,product_variants(id,attribute_color)';
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const DEFAULT_LIMIT = 24;
@@ -121,6 +121,8 @@ async function loadInStockCatalog(): Promise<StoreProduct[]> {
           stock: Number(item.stock || 0),
           image_url: img,
           images: [img],
+          has_variants: Array.isArray(item.product_variants) && item.product_variants.length > 0,
+          product_variants: Array.isArray(item.product_variants) ? item.product_variants : [],
           unit: 'unidad',
           brand:
             !item.brand || /coronel/i.test(String(item.brand))
