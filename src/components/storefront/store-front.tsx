@@ -90,19 +90,56 @@ export function StoreFront() {
   const [searchMetadata, setSearchMetadata] = useState<SearchMatchMetadata | undefined>(undefined);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Carga de productos (carga rápida instantánea de 48-60 + hidratación completa en segundo plano)
+  // Carga de productos: búsqueda rápida en servidor o carga progresiva por categoría/portada
   useEffect(() => {
     let isMounted = true;
+    const controller = new AbortController();
+    const trimmedSearch = searchQuery.trim();
+    const effectiveOnlyInStock = !trimmedSearch ? true : onlyInStock;
+
+    if (trimmedSearch) {
+      setIsLoading(true);
+      const params = new URLSearchParams({
+        q: trimmedSearch,
+        category: selectedCategory,
+        subcategory: selectedSubcategory,
+        sort: sortOption,
+        onlyInStock: String(effectiveOnlyInStock),
+        limit: '48'
+      });
+
+      fetch(`/api/storefront/search?${params.toString()}`, {
+        signal: controller.signal
+      })
+        .then((res) => {
+          if (!res.ok) throw new Error('Search failed');
+          return res.json();
+        })
+        .then((data) => {
+          if (!isMounted || controller.signal.aborted) return;
+          setProducts(Array.isArray(data.products) ? data.products : []);
+          setSearchMetadata(data.searchMetadata);
+          setIsLoading(false);
+        })
+        .catch((err) => {
+          if (err?.name === 'AbortError' || !isMounted) return;
+          setIsLoading(false);
+        });
+
+      return () => {
+        isMounted = false;
+        controller.abort();
+      };
+    }
+
     const isInitialHome =
       selectedCategory === 'all' &&
       selectedSubcategory === 'all' &&
-      !searchQuery.trim() &&
       products.length === 0;
 
     const isColdCategory =
       selectedCategory !== 'all' &&
       selectedSubcategory === 'all' &&
-      !searchQuery.trim() &&
       !hasWarmCategoryCache(selectedCategory);
 
     const fastLimit = isInitialHome ? 60 : isColdCategory ? 48 : undefined;
@@ -112,12 +149,10 @@ export function StoreFront() {
       setIsLoading(true);
     }
 
-    const effectiveOnlyInStock = !searchQuery.trim() ? true : onlyInStock;
-
     fetchStoreProductsWithMeta({
       category: selectedCategory,
       subcategory: selectedSubcategory,
-      search: searchQuery,
+      search: '',
       sort: sortOption,
       onlyInStock: effectiveOnlyInStock,
       limit: fastLimit
@@ -132,7 +167,7 @@ export function StoreFront() {
           fetchStoreProductsWithMeta({
             category: selectedCategory,
             subcategory: selectedSubcategory,
-            search: searchQuery,
+            search: '',
             sort: sortOption,
             onlyInStock: effectiveOnlyInStock
           })
@@ -150,8 +185,37 @@ export function StoreFront() {
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [selectedCategory, selectedSubcategory, searchQuery, sortOption, onlyInStock]);
+
+  const handleOpenQuickView = (product: StoreProduct) => {
+    setQuickViewProduct(product);
+    fetch(`/api/products/${encodeURIComponent(product.id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((full) => {
+        if (!full) return;
+        const details = full.data ?? full;
+        if (details?.id) {
+          setQuickViewProduct((prev) =>
+            prev && prev.id === String(details.id)
+              ? {
+                  ...prev,
+                  description: details.description ?? prev.description,
+                  images:
+                    Array.isArray(details.images) && details.images.length > 0
+                      ? details.images
+                      : prev.images,
+                  product_variants: Array.isArray(details.product_variants)
+                    ? details.product_variants
+                    : prev.product_variants
+                }
+              : prev
+          );
+        }
+      })
+      .catch(() => {});
+  };
 
   // Si se activa el filtro de favoritos, hacer scroll hacia el catálogo
   useEffect(() => {
@@ -383,7 +447,7 @@ export function StoreFront() {
                   products={rowItems}
                   categorySlug={row.categorySlug}
                   onSelectCategory={handleSelectCategory}
-                  onQuickView={setQuickViewProduct}
+                  onQuickView={handleOpenQuickView}
                 />
               );
             })}
@@ -432,7 +496,7 @@ export function StoreFront() {
               onlyInStock={onlyInStock}
               onToggleInStock={() => setOnlyInStock((v) => !v)}
               onResetFilters={handleResetFilters}
-              onQuickView={setQuickViewProduct}
+              onQuickView={handleOpenQuickView}
               searchQuery={searchQuery}
               onClearSearch={() => setSearchQuery('')}
               recommendedProducts={recommendedProducts}
@@ -477,7 +541,7 @@ export function StoreFront() {
                     <ProductCard
                       key={product.id}
                       product={product}
-                      onQuickView={setQuickViewProduct}
+                      onQuickView={handleOpenQuickView}
                     />
                   ))}
                 </div>

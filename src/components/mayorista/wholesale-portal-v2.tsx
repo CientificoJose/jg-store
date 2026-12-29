@@ -1,13 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useUser } from '@clerk/nextjs';
 import { StoreProduct } from '@/types/store';
-import { fetchStoreProductsWithMeta, hasWarmCategoryCache } from '@/lib/store-service';
 import { isApprovedAdminUser } from '@/lib/admin-auth';
 import { useCategories } from '@/hooks/use-categories';
 import { PRODUCT_CATEGORIES } from '@/constants/categories';
@@ -36,11 +35,17 @@ function getDiscountPct(product: StoreProduct): number {
 
 interface ConventionalB2BCardProps {
   product: StoreProduct;
+  priority?: boolean;
   onQuickView: (product: StoreProduct) => void;
   onAdd: (product: StoreProduct, qty: number) => void;
 }
 
-function ConventionalB2BCard({ product, onQuickView, onAdd }: ConventionalB2BCardProps) {
+function ConventionalB2BCard({
+  product,
+  priority = false,
+  onQuickView,
+  onAdd
+}: ConventionalB2BCardProps) {
   const minQty = Math.max(6, product.min_wholesale_qty || 6);
   const [qty, setQty] = useState<number>(minQty);
   const { isFavorite, toggleFavorite } = useFavoritesStore();
@@ -63,7 +68,8 @@ function ConventionalB2BCard({ product, onQuickView, onAdd }: ConventionalB2BCar
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
             className="object-contain group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
+            priority={priority}
+            loading={priority ? 'eager' : 'lazy'}
           />
         </button>
 
@@ -211,10 +217,16 @@ export function WholesalePortalV2() {
       ? dynamicCategories
       : PRODUCT_CATEGORIES;
 
-  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [items, setItems] = useState<StoreProduct[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalInStock, setTotalInStock] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [brands, setBrands] = useState<string[]>([]);
+  const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const [isLoadingProducts, setIsLoadingProducts] = useState(true);
 
   const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedBrand, setSelectedBrand] = useState('all');
   const [sortBy, setSortBy] = useState<SortOptionV2>('discount_desc');
@@ -226,101 +238,81 @@ export function WholesalePortalV2() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const isWarm = hasWarmCategoryCache();
-
-    if (!isWarm) {
-      setIsLoadingProducts(true);
-    }
-
-    fetchStoreProductsWithMeta({
-      category: 'all',
-      subcategory: 'all',
-      search: '',
-      sort: 'popular',
-      onlyInStock: !isWarm,
-      limit: isWarm ? undefined : 48
-    })
-      .then((res) => {
-        if (!active) return;
-        setProducts(res.products);
-        setIsLoadingProducts(false);
-
-        if (!isWarm) {
-          fetchStoreProductsWithMeta({
-            category: 'all',
-            subcategory: 'all',
-            search: '',
-            sort: 'popular',
-            onlyInStock: false
-          })
-            .then((fullRes) => {
-              if (active && fullRes.products.length >= res.products.length) {
-                setProducts(fullRes.products);
-              }
-            })
-            .catch(() => {});
-        }
-      })
-      .catch(() => {
-        if (active) setIsLoadingProducts(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchInput, selectedCategory, selectedBrand, sortBy]);
+  }, [debouncedSearch, selectedCategory, selectedBrand, sortBy]);
 
-  const categoryCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    products.forEach((p) => {
-      if (p.stock <= 0) return;
-      map.set(p.category_slug, (map.get(p.category_slug) || 0) + 1);
-    });
-    return map;
-  }, [products]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setIsLoadingProducts(true);
 
-  const brands = useMemo(() => {
-    const set = new Set<string>();
-    products.forEach((p) => {
-      if (p.stock <= 0) return;
-      if (selectedCategory !== 'all' && p.category_slug !== selectedCategory) return;
-      if (p.brand && p.brand.trim()) set.add(p.brand.trim());
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [products, selectedCategory]);
-
-  const filteredProducts = useMemo(() => {
-    const q = searchInput.trim().toLowerCase();
-
-    const list = products.filter((p) => {
-      if (p.stock <= 0) return false;
-      if (selectedCategory !== 'all' && p.category_slug !== selectedCategory) return false;
-      if (selectedBrand !== 'all' && (p.brand || '') !== selectedBrand) return false;
-      if (q) {
-        const haystack = `${p.name} ${p.sku} ${p.supplier_code || ''} ${p.brand || ''} ${p.category_name}`.toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
+    const params = new URLSearchParams({
+      category: selectedCategory,
+      brand: selectedBrand,
+      q: debouncedSearch,
+      sort: sortBy,
+      page: String(currentPage),
+      limit: String(ITEMS_PER_PAGE)
     });
 
-    return [...list].sort((a, b) => {
-      if (sortBy === 'discount_desc') return getDiscountPct(b) - getDiscountPct(a);
-      if (sortBy === 'price_asc') return a.wholesale_price - b.wholesale_price;
-      if (sortBy === 'price_desc') return b.wholesale_price - a.wholesale_price;
-      return a.name.localeCompare(b.name);
-    });
-  }, [products, searchInput, selectedCategory, selectedBrand, sortBy]);
+    fetch(`/api/mayorista/catalog?${params.toString()}`, {
+      signal: controller.signal
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Catalog fetch failed');
+        return res.json();
+      })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setItems(Array.isArray(data.items) ? data.items : []);
+        setTotalCount(Number(data.total || 0));
+        setTotalInStock(Number(data.totalInStock || 0));
+        setTotalPages(Math.max(1, Number(data.totalPages || 1)));
+        setBrands(Array.isArray(data.brands) ? data.brands : []);
+        setCategoryCounts(data.categoryCounts || {});
+        setIsLoadingProducts(false);
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
+        setIsLoadingProducts(false);
+      });
 
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
-  const paginatedProducts = filteredProducts.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  );
+    return () => controller.abort();
+  }, [selectedCategory, selectedBrand, debouncedSearch, sortBy, currentPage]);
+
+  const handleOpenQuickView = (product: StoreProduct) => {
+    setQuickViewProduct(product);
+    fetch(`/api/products/${encodeURIComponent(product.id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((full) => {
+        if (!full) return;
+        const details = full.data ?? full;
+        if (details?.id) {
+          setQuickViewProduct((prev) =>
+            prev && prev.id === String(details.id)
+              ? {
+                  ...prev,
+                  description: details.description ?? prev.description,
+                  images:
+                    Array.isArray(details.images) && details.images.length > 0
+                      ? details.images
+                      : prev.images,
+                  product_variants: Array.isArray(details.product_variants)
+                    ? details.product_variants
+                    : prev.product_variants
+                }
+              : prev
+          );
+        }
+      })
+      .catch(() => {});
+  };
 
   const handleAddWholesale = (product: StoreProduct, qty: number) => {
     const res = addItem(product, qty);
@@ -489,7 +481,7 @@ export function WholesalePortalV2() {
           </button>
 
           {availableCategories.map((cat) => {
-            const count = categoryCounts.get(cat.slug) || 0;
+            const count = categoryCounts[cat.slug] || 0;
             if (count === 0) return null;
             const active = selectedCategory === cat.slug;
             return (
@@ -607,10 +599,10 @@ export function WholesalePortalV2() {
                     }`}
                   >
                     <span>Todos</span>
-                    <span>{products.filter((p) => p.stock > 0).length}</span>
+                    <span>{totalInStock}</span>
                   </button>
                   {availableCategories.map((cat) => {
-                    const count = categoryCounts.get(cat.slug) || 0;
+                    const count = categoryCounts[cat.slug] || 0;
                     if (count === 0) return null;
                     const active = selectedCategory === cat.slug;
                     return (
@@ -642,7 +634,7 @@ export function WholesalePortalV2() {
                   {activeCatObj ? activeCatObj.name : 'CATÁLOGO MAYORISTA COMPLETO'}
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  {filteredProducts.length} productos disponibles con compra mínima de 6 unidades
+                  {totalCount} productos disponibles con compra mínima de 6 unidades
                 </p>
               </div>
             </div>
@@ -660,7 +652,7 @@ export function WholesalePortalV2() {
                   </div>
                 ))}
               </div>
-            ) : paginatedProducts.length === 0 ? (
+            ) : items.length === 0 ? (
               <div className="rounded-2xl border border-border bg-card p-10 text-center space-y-3">
                 <Icons.package className="w-10 h-10 text-muted-foreground mx-auto" />
                 <p className="font-bebas text-2xl tracking-wider">
@@ -680,11 +672,12 @@ export function WholesalePortalV2() {
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                {paginatedProducts.map((product) => (
+                {items.map((product, index) => (
                   <ConventionalB2BCard
                     key={product.id}
                     product={product}
-                    onQuickView={setQuickViewProduct}
+                    priority={index < 4}
+                    onQuickView={handleOpenQuickView}
                     onAdd={handleAddWholesale}
                   />
                 ))}
